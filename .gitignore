@@ -1,0 +1,7 @@
+# 第三方开源板子的原始坐标数据不放进公开仓库（版权归原作者），用 脚本/dump.sh 从自己的嘉立创 EDA 账号里克隆后导出
+好板数据/sparkbot-*.json
+好板数据/shizhanpai-*.json
+粗布结果/*试跑*
+粗布结果/sparkbot.json
+__pycache__/
+.DS_Store
