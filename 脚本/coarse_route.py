@@ -188,6 +188,37 @@ for it in range(ITERS):
     for s in over: hist[s] += 0.3*(occ[s]-1)
     pres *= 1.8
 
+# ---------- 按顺序布（--seq）：差分 → 电源 → 其他；先布的锁定、按线宽占格，后布的只能绕或打孔（模拟真实布线顺序，R1-4） ----------
+import re
+PWRK = ('3V3', 'VDD', 'VBAT', '5V', 'VBUS', '2V8', '1V5', '1V2', 'VCC', 'VIN', 'VOUT', 'VSYS')
+def ncls(n):
+    u = nets[n].upper()
+    if re.search(r'(^|_)D[+-]$|_D[PN]$|^D[PN]$', u): return 0
+    if any(k in u for k in PWRK): return 1
+    return 2
+if '--seq' in sys.argv:
+    pw = float(opt.get('pwr_w', 0.8 if TIER == 'low' else 0.4))
+    rad = max(0, round((pw/2) / G))
+    order = sorted(bynet, key=lambda n: (ncls(n), sum(math.hypot(a['x']-b['x'], a['y']-b['y']) for a in bynet[n] for b in bynet[n][:1])))
+    occ = [0]*(2*N); hist = [0.0]*(2*N); res = {}
+    for n in order:
+        res[n] = route_net(n, 0.0)
+        r_ = rad if ncls(n) == 1 else 0
+        for _, _, path in res[n][0]:
+            for s in path:
+                L, c = divmod(s, N); i, j = c % NX, c // NX
+                for di in range(-r_, r_+1):
+                    for dj in range(-r_, r_+1):
+                        if 0 <= i+di < NX and 0 <= j+dj < NY:
+                            cc = (j+dj)*NX + i+di
+                            if owner[L][cc] == -1: owner[L][cc] = n if (di, dj) == (0, 0) else -3 - n
+            for u, w in zip(path, path[1:]):      # 过孔两层都占
+                if u // N != w // N:
+                    c = u % N
+                    for L in (0, 1):
+                        if owner[L][c] == -1: owner[L][c] = n
+    print(f"按顺序布完（电源线宽按 {pw} mm 占格），用时 {time.time()-t0:.0f}s")
+
 # ---------- 指标 ----------
 out = dict(tier=TIER, grid=G, conns=0, fails=[], len=[0.0, 0.0], vias=0, overflow=[], detour=[])
 real = collections.defaultdict(float)
@@ -204,6 +235,7 @@ for n, (paths, fails) in res.items():
                 ui, uj = u % N % NX, u % N // NX; wi, wj = w % N % NX, w % N // NX
                 out['len'][u // N] += math.hypot(ui-wi, uj-wj)*G
         e = math.hypot(a['x']-b['x'], a['y']-b['y'])
+        out.setdefault('conn_vias', []).append((v, nets[n], f"{a['ref']}.{a['num']}", f"{b['ref']}.{b['num']}", round(s, 1)))
         if e > 0.5: out['detour'].append((round(s/max(e, 1), 2), round(s, 1), round(e, 1), nets[n], f"{a['ref']}.{a['num']}", f"{b['ref']}.{b['num']}"))
 # 拥堵热点：溢出格连通成团
 over = {s for s in range(2*N) if occ[s] > 1}
@@ -227,6 +259,9 @@ byref = collections.defaultdict(list)
 for d in out['detour']:
     for rf in (d[4].split('.')[0], d[5].split('.')[0]): byref[rf].append(d)
 out['enclosed'] = sorted([rf for rf, ds in byref.items() if rf and sum(1 for d in ds if d[0] > 2.5 and d[1] > 5) >= max(1, len(ds)/2)])
+# 低密度档：一根连接要打 ≥ 4 个孔（≥ 2 段底层跳线）才出得去，就算被圈住
+VMAX = int(opt.get('vmax', 4 if TIER == 'low' else 99))
+out['via_heavy'] = sorted([c for c in out.get('conn_vias', []) if c[0] >= VMAX], reverse=True)
 cmp = [(n, round(netlen[n], 1), round(real[n], 1)) for n in netlen if real.get(n)]
 out['len_vs_real'] = dict(coarse=round(sum(c[1] for c in cmp)), real=round(sum(c[2] for c in cmp)), nets=len(cmp))
 json.dump(out, open(OUT+'.json', 'w'), ensure_ascii=False, indent=1)
@@ -240,6 +275,7 @@ for h in hot[:10]: print(f"  层{h['layer']} ({h['x']},{h['y']}) {h['cells']} �
 print("绕远最多的连接（绕远比、粗布长、直线距离）：")
 for d in out['detour'][:10]: print("  ", d)
 print("疑似被圈住的器件:", out['enclosed'])
+if out['via_heavy']: print(f"打孔 ≥ {VMAX} 个才连得上的线（R1-4 被圈住）:", "; ".join(f"{c[1]} {c[2]}→{c[3]} {c[0]} 孔" for c in out['via_heavy'][:10]))
 
 # ---------- 出图 ----------
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt

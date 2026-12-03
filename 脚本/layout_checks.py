@@ -10,6 +10,7 @@ TH = {  # 阈值草案（好板统计 + 踩坑，待更多好板标定）
     'cap_gap': 2.0,       # 开关芯片每个电源脚 ↔ 最近的对地电容焊盘边（mm）
     'fan_depth_min': 2.0, 'fan_depth_k': 0.3,  # 扇出预留深度 = max(2, 0.3 × 排长)
     'order_ratio': 0.2,   # 侧向进入时线序颠倒比例
+    'decap': 2.5,         # 芯片电源脚 ↔ 最近对地电容焊盘边（mm），SparkBot 编解码器 1.4–2.5
 }
 r = json.load(open(argv[0]))['result']
 remap = json.load(open(opt['remap'])) if 'remap' in opt else {}
@@ -156,11 +157,48 @@ for ref in sorted(pads):
             where = f"{ref} 的 {'横' if axis == 'x' else '竖'}排 {ps[0]['num']}–{ps[-1]['num']}（从{'+' if d > 0 else '-'}{axis}端进）"
             report('R1-5', lvl, where, f"侧向进来 {len(prs)} 根（{', '.join(p['net'] for p, _ in prs)}），去最远焊盘的应在最外侧；顺序颠倒 {len(inv)}/{int(n)} = {ratio:.0%}" + (f"，如 {inv[0][0]}×{inv[0][1]}" if inv else ''), round(ratio, 2))
 
+# ---------------- R1-6 去耦电容就近（开关电源芯片已在 R1-7 查过） ----------------
+isdiff = lambda n: bool(re.search(r'(^|_)D[+-]$|_D[PN]$|^D[PN]$', n.upper()))
+isesd = lambda ref: len(pads[ref]) <= 6 and sum(isdiff(p['net']) for p in pads[ref]) >= 2   # USBLC6 这类防静电阵列，VBUS 脚只是参考
+isconn = lambda ref: bool(re.search(r'HDR|HEADER|FPC|CONN|USB|TYPE-C|座|排针|PH2|XH', comp[ref]['fp'].upper()))   # 位号是 U 的连接器
+for u in sorted(r_ for r_ in pads if re.match(r'U\d', r_) and r_ not in done_ic and not isconn(r_) and not isesd(r_)):
+    for net in sorted({p['net'] for p in pads[u] if p['net'] and ispwr(p['net']) and not isgnd(p['net'])}):
+        caps = [q for q in netp[net] if iscap(q['ref']) and any(isgnd(o['net']) for o in pads[q['ref']] if o is not q)]
+        if not caps: report('R1-6', 'P1', f"{u}.{net}", f"电源脚 {net} 网络上没有对地电容", None); continue
+        g, best = min((gap(p, c), c['ref']) for p in pads[u] if p['net'] == net for c in caps)
+        lvl = 'P0' if g > 3*TH['decap'] else ('P1' if g > TH['decap'] else 'OK')
+        report('R1-6', lvl, f"{u}.{net}", f"电源脚 {net} 最近的对地电容 {best} {g:.1f} mm（≤ {TH['decap']}）", round(g, 2))
+
+# ---------------- R1-9 差分线切板：列出必须跨过差分线的网络（提前告诉用户） ----------------
+def mst(net):
+    ps = [p for p in netp[net]]
+    if len(ps) < 2: return []
+    done, es = [ps[0]], []
+    rest = ps[1:]
+    while rest:
+        a, b = min(((a, b) for a in done for b in rest), key=lambda e: math.hypot(e[0]['x']-e[1]['x'], e[0]['y']-e[1]['y']))
+        done.append(b); rest.remove(b)
+        if a['ref'] != b['ref']: es.append((a, b))
+    return es
+def xing(a, b, c, d):
+    f = lambda p, q, r_: (q['x']-p['x'])*(r_['y']-p['y']) - (q['y']-p['y'])*(r_['x']-p['x'])
+    return f(a, b, c)*f(a, b, d) < 0 and f(c, d, a)*f(c, d, b) < 0
+dnets = sorted(n for n in netp if n and isdiff(n))
+if dnets:
+    de = [e for n in dnets for e in mst(n)]
+    cross = collections.Counter()
+    for n in netp:
+        if not n or isgnd(n) or n in dnets: continue
+        for a, b in mst(n):
+            if any(xing(a, b, c, d) for c, d in de): cross[n] += 1
+    lvl = 'INFO' if TIER == 'high' or len(cross) <= 3 else 'P1'
+    report('R1-9', lvl, '/'.join(dnets), f"必须跨过差分线的网络 {len(cross)} 个" + (f"：{', '.join(sorted(cross))}" if cross else '') + ("；低密度档每个都要一段底层跳线" if TIER == 'low' and cross else ''), len(cross))
+
 # ---------------- 输出 ----------------
-order = {'P0': 0, 'P1': 1, 'OK': 2}
+order = {'P0': 0, 'P1': 1, 'INFO': 2, 'OK': 3}
 findings.sort(key=lambda f: (f['rule'], order[f['level']]))
 cnt = collections.Counter((f['rule'], f['level']) for f in findings)
-print(f"布局检查（{TIER} 档）：" + "，".join(f"{rl} P0 {cnt[(rl,'P0')]} / P1 {cnt[(rl,'P1')]} / 通过 {cnt[(rl,'OK')]}" for rl in ('R1-7', 'R1-3', 'R1-5')))
+print(f"布局检查（{TIER} 档）：" + "，".join(f"{rl} P0 {cnt[(rl,'P0')]} / P1 {cnt[(rl,'P1')]} / 通过 {cnt[(rl,'OK')]}" for rl in ('R1-7', 'R1-6', 'R1-3', 'R1-5', 'R1-9')))
 for f in findings:
     if f['level'] != 'OK' or '--all' in sys.argv: print(f"  [{f['level']}] {f['rule']} {f['where']}：{f['msg']}")
 if 'json' in opt: json.dump(findings, open(opt['json'], 'w'), ensure_ascii=False, indent=1)

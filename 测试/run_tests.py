@@ -95,13 +95,37 @@ def _():
     assert a and not b, f"挪后 {len(a)} 条，原样 {len(b)} 条"
     return f"挪后：{a[0]['where']} {a[0]['msg']}；原样 0 条"
 
-@case("T9 好板子不误报：SparkBot、实战派的 R1-3/R1-5/R1-7 都不报（需要自行导出数据）")
+@case("T9 好板子不误报：SparkBot、实战派的 R1-3/5/6/7/9 都不报（需要自行导出数据）")
 def _():
     fs = [D/'sparkbot-main-v1.2.json', D/'shizhanpai-v1.0.1.json']
     if not all(f.exists() for f in fs): raise SkipTest("第三方板子数据不随仓库发布，导出方法见 T4")
-    bad = [(f.stem, x['where']) for f in fs for x in checks(f, '--tier=high') if x['level'] != 'OK']
+    bad = [(f.stem, x['where']) for f in fs for x in checks(f, '--tier=high') if x['level'] in ('P0', 'P1')]
     assert not bad, f"误报 {bad}"
     return "两块好板 0 条误报"
+
+@case("T10 R1-4 被圈住：按顺序粗布，V1.1 定稿报出 I2C 要多次打孔（第 26 步），初版更多")
+def _():
+    if not V11I.exists(): raise SkipTest("先跑 T6 生成初版布局")
+    run(S/'coarse_route.py', V11, OUT/'seqf', '--tier=low', '--seq', '--iters=1')
+    run(S/'coarse_route.py', V11I, OUT/'seqi', '--tier=low', '--seq', '--iters=1', f'--remap={REMAP}')
+    f, i = json.load(open(OUT/'seqf.json')), json.load(open(OUT/'seqi.json'))
+    hf, hi = f['via_heavy'], i['via_heavy']
+    assert any(c[1].startswith('I2C_') for c in hf), f"定稿没报 I2C：{hf}"
+    assert len(hi) >= 2*len(hf) and i['vias'] > f['vias'], f"初版 {len(hi)} 根 / {i['vias']} 孔，定稿 {len(hf)} 根 / {f['vias']} 孔"
+    return f"定稿：{len(hf)} 根要打 ≥4 孔（{'; '.join(f'{c[1]} {c[0]} 孔' for c in hf)}），共 {f['vias']} 孔；初版：{len(hi)} 根，共 {i['vias']} 孔"
+
+@case("T11 R1-6 去耦就近：V1.1 初版 LDO 输出电容偏远（第 23 步），定稿通过")
+def _():
+    a = [x for x in checks(V11I) if x['rule'] == 'R1-6' and x['level'] != 'OK']
+    b = [x for x in checks(V11) if x['rule'] == 'R1-6' and x['level'] != 'OK']
+    assert len(a) >= 2 and not b, f"初版 {len(a)}，定稿 {len(b)}"
+    return "初版：" + "；".join(x['msg'] for x in a) + "；定稿 0 条"
+
+@case("T12 R1-9 差分线切板：列出 V1.1 必须跨过 USB 的网络（第 17、21 步）")
+def _():
+    x = [x for x in checks(V11) if x['rule'] == 'R1-9'][0]
+    assert '+5V' in x['msg'] and 'VBUS' in x['msg'], x['msg']
+    return x['msg']
 
 @case("T5 真实接入：经桥接从当前打开的嘉立创 EDA 工程读出 PCB（--eda）")
 def _():
