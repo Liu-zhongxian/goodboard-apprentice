@@ -1,0 +1,156 @@
+[
+ {
+  "rule": "R1-3",
+  "level": "OK",
+  "where": "J10 的 横排 1–24",
+  "msg": "扇出预留区（深 3.5 mm）通畅",
+  "val": 0
+ },
+ {
+  "rule": "R1-3",
+  "level": "OK",
+  "where": "J11 的 横排 A1B12–B1A12",
+  "msg": "扇出预留区（深 2.0 mm）通畅",
+  "val": 0
+ },
+ {
+  "rule": "R1-5",
+  "level": "P1",
+  "where": "J10 的 横排 1–24（从-x端进）",
+  "msg": "侧向进来 5 根（CAM_2V8, CAM_RST, CAM_PWDN, CAM_1V2, +3V3），去最远焊盘的应在最外侧；顺序颠倒 7/10 = 70%，如 CAM_2V8×CAM_PWDN",
+  "val": 0.7
+ },
+ {
+  "rule": "R1-5",
+  "level": "P1",
+  "where": "J11 的 横排 A1B12–B1A12（从+x端进）",
+  "msg": "侧向进来 3 根（VBUS, USB_DN, USB_DP），去最远焊盘的应在最外侧；顺序颠倒 2/3 = 67%，如 VBUS×USB_DN",
+  "val": 0.67
+ },
+ {
+  "rule": "R1-6",
+  "level": "P1",
+  "where": "U1.+3V3",
+  "msg": "电源脚 +3V3 最近的对地电容 C2 6.0 mm（≤ 2.5）",
+  "val": 5.98
+ },
+ {
+  "rule": "R1-6",
+  "level": "P1",
+  "where": "U2.CAM_2V8",
+  "msg": "电源脚 CAM_2V8 最近的对地电容 C6 3.7 mm（≤ 2.5）",
+  "val": 3.65
+ },
+ {
+  "rule": "R1-6",
+  "level": "P1",
+  "where": "U3.CAM_1V2",
+  "msg": "电源脚 CAM_1V2 最近的对地电容 C11 3.8 mm（≤ 2.5）",
+  "val": 3.84
+ },
+ {
+  "rule": "R1-6",
+  "level": "OK",
+  "where": "U2.+3V3",
+  "msg": "电源脚 +3V3 最近的对地电容 C9 1.1 mm（≤ 2.5）",
+  "val": 1.05
+ },
+ {
+  "rule": "R1-6",
+  "level": "OK",
+  "where": "U3.+3V3",
+  "msg": "电源脚 +3V3 最近的对地电容 C10 2.2 mm（≤ 2.5）",
+  "val": 2.16
+ },
+ {
+  "rule": "R1-7",
+  "level": "P0",
+  "where": "U5↔L1",
+  "msg": "开关节点 IP_SW：芯片脚到电感焊盘 8.2 mm（≤ 2.5）",
+  "val": 8.18
+ },
+ {
+  "rule": "R1-7",
+  "level": "P0",
+  "where": "U4↔L2",
+  "msg": "开关节点 TPS_L2：芯片脚到电感焊盘 7.5 mm（≤ 2.5）",
+  "val": 7.49
+ },
+ {
+  "rule": "R1-7",
+  "level": "P0",
+  "where": "U5.+5V",
+  "msg": "电源脚 +5V 最近的对地电容 C17 4.5 mm（≤ 2.0）",
+  "val": 4.53
+ },
+ {
+  "rule": "R1-7",
+  "level": "P0",
+  "where": "U5.IP_BATS",
+  "msg": "电源脚 IP_BATS 最近的对地电容 C26 12.3 mm（≤ 2.0）",
+  "val": 12.27
+ },
+ {
+  "rule": "R1-7",
+  "level": "P0",
+  "where": "U5.VBUS",
+  "msg": "电源脚 VBUS 最近的对地电容 C23 10.5 mm（≤ 2.0）",
+  "val": 10.52
+ },
+ {
+  "rule": "R1-7",
+  "level": "P0",
+  "where": "U4.+3V3",
+  "msg": "电源脚 +3V3 最近的对地电容 C24 4.6 mm（≤ 2.0）",
+  "val": 4.61
+ },
+ {
+  "rule": "R1-7",
+  "level": "P0",
+  "where": "U4.VBAT",
+  "msg": "电源脚 VBAT 最近的对地电容 C21 5.4 mm（≤ 2.0）",
+  "val": 5.44
+ },
+ {
+  "rule": "R1-7",
+  "level": "P1",
+  "where": "L1.VBAT",
+  "msg": "电感另一端 VBAT 最近的对地电容 C19 6.3 mm（≤ 4.0）",
+  "val": 6.26
+ },
+ {
+  "rule": "R1-7",
+  "level": "OK",
+  "where": "U4↔L2",
+  "msg": "开关节点 TPS_L1：芯片脚到电感焊盘 1.5 mm（≤ 2.5）",
+  "val": 1.49
+ },
+ {
+  "rule": "R1-8",
+  "level": "OK",
+  "where": "U1 天线净空",
+  "msg": "天线在上边；天线下方和外侧 5 mm 内：器件 无，走线 0 段，过孔 0 个，铺铜 0.0 mm²",
+  "val": 0
+ },
+ {
+  "rule": "R1-8",
+  "level": "OK",
+  "where": "开关节点 TPS_L1 ↔ 模拟信号 BAT_ADC",
+  "msg": "距离 15.4 mm（≥ 5.0）",
+  "val": 15.39
+ },
+ {
+  "rule": "R1-8",
+  "level": "OK",
+  "where": "开关节点 TPS_L1 ↔ U1 天线",
+  "msg": "距离 46.6 mm（≥ 5.0）",
+  "val": 46.61
+ },
+ {
+  "rule": "R1-9",
+  "level": "P1",
+  "where": "USB_DN/USB_DP",
+  "msg": "必须跨过差分线的网络 6 个：+3V3, +5V, CAM_PWDN, CAM_RST, CC2, VBUS；低密度档每个都要一段底层跳线",
+  "val": 6
+ }
+]

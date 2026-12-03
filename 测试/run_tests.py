@@ -95,7 +95,7 @@ def _():
     assert a and not b, f"挪后 {len(a)} 条，原样 {len(b)} 条"
     return f"挪后：{a[0]['where']} {a[0]['msg']}；原样 0 条"
 
-@case("T9 好板子不误报：SparkBot、实战派的 R1-3/5/6/7/9 都不报（需要自行导出数据）")
+@case("T9 好板子不误报：SparkBot、实战派的 R1-3/5/6/7/8/9 都不报（需要自行导出数据）")
 def _():
     fs = [D/'sparkbot-main-v1.2.json', D/'shizhanpai-v1.0.1.json']
     if not all(f.exists() for f in fs): raise SkipTest("第三方板子数据不随仓库发布，导出方法见 T4")
@@ -126,6 +126,39 @@ def _():
     x = [x for x in checks(V11) if x['rule'] == 'R1-9'][0]
     assert '+5V' in x['msg'] and 'VBUS' in x['msg'], x['msg']
     return x['msg']
+
+def moved(src, moves, name):
+    """把器件挪到新中心（mm），只改焊盘和器件坐标，返回新 JSON 路径"""
+    d = json.load(open(src)); r = d['result']
+    for ref, (x, y) in moves.items():
+        c = [c for c in r['comps'] if c['ref'] == ref][0]
+        dx, dy = x/0.0254 - c['x'], y/0.0254 - c['y']
+        for p in r['pads']:
+            if p[0] == c['id']: p[4] += dx; p[5] += dy
+        c['x'] += dx; c['y'] += dy
+        if c.get('bbox'): c['bbox'] = [c['bbox'][0]+dx, c['bbox'][1]+dy, c['bbox'][2]+dx, c['bbox'][3]+dy]
+    f = OUT/f'{name}.json'; json.dump(d, open(f, 'w')); return f
+
+@case("T13 R1-8 分区：电容放到天线下面报 P0，电感挪到 BAT_ADC 旁边报 P1；原板通过")
+def _():
+    base = [x for x in checks(V11) if x['rule'] == 'R1-8' and x['level'] in ('P0', 'P1')]
+    a = [x for x in checks(moved(V11, {'C3': (45.0, 67.0)}, 'ant')) if x['rule'] == 'R1-8' and x['level'] == 'P0']
+    b = [x for x in checks(moved(V11, {'L1': (32.4, 44.0)}, 'swadc')) if x['rule'] == 'R1-8' and x['level'] == 'P1' and 'BAT_ADC' in x['where']]
+    assert not base and a and b, f"原板 {len(base)}，天线 {len(a)}，开关节点 {len(b)}"
+    return f"天线：{a[0]['msg']}；开关节点：{b[0]['where']} {b[0]['msg']}；原板 0 条"
+
+@case("T14 第 1 层总检查：V1.1 初版判“要改布局”且 ≥ 5 条规则报警；SparkBot 判“可以进入布线”")
+def _():
+    o = run(S/'layer1_check.py', V11I, OUT/'l1i', '--tier=low', f'--remap={REMAP}')
+    nbad = sum(1 for line in o.splitlines() if line.startswith('| R1-') and ('P0' in line or 'P1' in line))
+    assert '要改布局' in o and nbad >= 5, f"初版报警 {nbad} 条规则"
+    msg = f"V1.1 初版：{nbad} 条规则报警，结论“要改布局”"
+    f = D/'sparkbot-main-v1.2.json'
+    if f.exists():
+        o2 = run(S/'layer1_check.py', f, OUT/'l1s')
+        assert '可以进入布线' in o2, "SparkBot 没通过"
+        msg += "；SparkBot：可以进入布线"
+    return msg
 
 @case("T5 真实接入：经桥接从当前打开的嘉立创 EDA 工程读出 PCB（--eda）")
 def _():

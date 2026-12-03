@@ -40,3 +40,6 @@ nlink = collections.Counter(pair(e) for e in edges)
 print("器件对内交叉比例（交叉数 / 两两组合数，只列 ≥ 4 根线的器件对）:")
 for pr, n in sorted(nlink.items(), key=lambda x: -same.get(x[0], 0)/max(1, x[1]*(x[1]-1)/2)):
     if n >= 4 and same.get(pr): print(f"  {pr[0]}↔{pr[1]}: {n} 根，交叉 {same[pr]}，比例 {same[pr]/(n*(n-1)/2):.0%}")
+if 'json' in opt:
+    pairs = [dict(a=pr[0], b=pr[1], links=n, cross=same.get(pr, 0), ratio=round(same.get(pr, 0)/(n*(n-1)/2), 3)) for pr, n in nlink.items() if n >= 2]
+    json.dump(dict(total=len(X), same=sum(same.values()), pairs=pairs), open(opt['json'], 'w'), ensure_ascii=False, indent=1)

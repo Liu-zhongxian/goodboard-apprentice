@@ -5,3 +5,6 @@
 粗布结果/sparkbot.json
 __pycache__/
 .DS_Store
+# 由第三方板子数据算出来的结果
+粗布结果/第1层-sparkbot/
+粗布结果/第1层-shizhanpai/

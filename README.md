@@ -47,7 +47,8 @@
 | 引脚交叉检查 `cross_all.py` | v0.1，能查出 V1.1 初版的问题 |
 | 布局检查 `layout_checks.py`（R1-3 扇出预留、R1-5 扇出顺序、R1-6 去耦就近、R1-7 开关回路、R1-9 差分线切板） | v0.1，好板 0 误报，能查出 V1.1 第 15、19、23 步的问题 |
 | 被圈住检查 `coarse_route.py --seq`（R1-4） | v0.1，能查出 V1.1 第 26 步的 I2C 多次打孔 |
-| R1-8 分区 | 未开始 |
+| R1-8 分区（天线净空、开关节点远离敏感电路） | v0.1 |
+| **第 1 层总入口 `layer1_check.py`** | 一条命令跑完 R1-1…R1-9，给出“能否进入布线”；**第 1 层完成** |
 | 原理图生成、布局、布线生成 | 未开始 |
 
 完整目标和验收标准见 [目标验收表.md](目标验收表.md)。
@@ -79,6 +80,9 @@ pip install shapely matplotlib numpy
 python 测试/run_tests.py
 # 加上真实接入嘉立创 EDA 的案例（T5）
 python 测试/run_tests.py --eda
+
+# 第 1 层总检查（布局交给布线前跑这一条）
+python 脚本/layer1_check.py 好板数据/xiaozhike-v1.1-初版布局.json out/l1 --tier=low --remap=粗布结果/v11-初版引脚.json
 
 # 单独使用
 python 脚本/cross_all.py 好板数据/xiaozhike-v1.1.json --remap=粗布结果/v11-初版引脚.json   # 引脚交叉

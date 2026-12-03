@@ -1,0 +1,62 @@
+{
+ "total": 57,
+ "same": 5,
+ "pairs": [
+  {
+   "a": "J11",
+   "b": "U6",
+   "links": 2,
+   "cross": 0,
+   "ratio": 0.0
+  },
+  {
+   "a": "U1",
+   "b": "U6",
+   "links": 2,
+   "cross": 0,
+   "ratio": 0.0
+  },
+  {
+   "a": "J10",
+   "b": "U1",
+   "links": 14,
+   "cross": 3,
+   "ratio": 0.033
+  },
+  {
+   "a": "J10",
+   "b": "U5",
+   "links": 2,
+   "cross": 1,
+   "ratio": 1.0
+  },
+  {
+   "a": "J2",
+   "b": "U1",
+   "links": 3,
+   "cross": 0,
+   "ratio": 0.0
+  },
+  {
+   "a": "J4",
+   "b": "U1",
+   "links": 3,
+   "cross": 1,
+   "ratio": 0.333
+  },
+  {
+   "a": "J6",
+   "b": "U1",
+   "links": 2,
+   "cross": 0,
+   "ratio": 0.0
+  },
+  {
+   "a": "L2",
+   "b": "U4",
+   "links": 2,
+   "cross": 0,
+   "ratio": 0.0
+  }
+ ]
+}

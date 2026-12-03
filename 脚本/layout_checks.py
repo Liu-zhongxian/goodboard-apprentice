@@ -10,6 +10,9 @@ TH = {  # 阈值草案（好板统计 + 踩坑，待更多好板标定）
     'cap_gap': 2.0,       # 开关芯片每个电源脚 ↔ 最近的对地电容焊盘边（mm）
     'fan_depth_min': 2.0, 'fan_depth_k': 0.3,  # 扇出预留深度 = max(2, 0.3 × 排长)
     'order_ratio': 0.2,   # 侧向进入时线序颠倒比例
+    'ant_depth': 6.5,     # 模组天线段长度（WROOM-1 约 6.5 mm）
+    'ant_front': 5.0,     # 天线外侧净空（好板 8 mm 内无铜、无件、无线）
+    'sw_victim': 5.0,     # 开关节点 ↔ 晶振、模拟信号、天线（好板 5.9–8.6 mm）
     'decap': 2.5,         # 芯片电源脚 ↔ 最近对地电容焊盘边（mm），SparkBot 编解码器 1.4–2.5
 }
 r = json.load(open(argv[0]))['result']
@@ -194,11 +197,79 @@ if dnets:
     lvl = 'INFO' if TIER == 'high' or len(cross) <= 3 else 'P1'
     report('R1-9', lvl, '/'.join(dnets), f"必须跨过差分线的网络 {len(cross)} 个" + (f"：{', '.join(sorted(cross))}" if cross else '') + ("；低密度档每个都要一段底层跳线" if TIER == 'low' and cross else ''), len(cross))
 
+# ---------------- R1-8 分区：天线净空；开关节点远离晶振、模拟信号、天线 ----------------
+from shapely.geometry import Point, box as sbox, Polygon as SPoly
+def seg_poly(pg):
+    pts = []; i = 0
+    while i < len(pg):
+        t = pg[i]
+        if isinstance(t, str):
+            if t == 'L':
+                i += 1
+                while i+1 < len(pg) and not isinstance(pg[i], str): pts.append((pg[i]*M, pg[i+1]*M)); i += 2
+                continue
+            if t in ('ARC', 'CARC'): pts.append((pg[i+2]*M, pg[i+3]*M)); i += 4; continue
+            i += 1; continue
+        if i+1 < len(pg): pts.append((pg[i]*M, pg[i+1]*M))
+        i += 2
+    return pts
+ants = []
+for c in r['comps']:
+    if not re.search(r'WROOM|WIFIM|WIRELM|MINI-1|ESP32-C\d', c['fp'].upper()) or not c.get('bbox'): continue
+    bx = [v*M for v in c['bbox']]; ps = pads[c['ref']]
+    near = {'top': sum(bx[3]-p['y'] < 3 for p in ps), 'bot': sum(p['y']-bx[1] < 3 for p in ps),
+            'left': sum(p['x']-bx[0] < 3 for p in ps), 'right': sum(bx[2]-p['x'] < 3 for p in ps)}
+    side = min(near, key=near.get)
+    if near[side]: continue
+    D, F = TH['ant_depth'], TH['ant_front']
+    # 横向范围按模组焊盘取（bbox 是外框，比本体宽约 1 mm）
+    if side in ('top', 'bot'): bx[0], bx[2] = min(p['x'] for p in ps), max(p['x'] for p in ps)
+    else: bx[1], bx[3] = min(p['y'] for p in ps), max(p['y'] for p in ps)
+    ant = {'top': sbox(bx[0], bx[3]-D, bx[2], bx[3]+F), 'bot': sbox(bx[0], bx[1]-F, bx[2], bx[1]+D),
+           'left': sbox(bx[0]-F, bx[1], bx[0]+D, bx[3]), 'right': sbox(bx[2]-D, bx[1], bx[2]+F, bx[3])}[side]
+    ants.append((c['ref'], ant))
+    bad = sorted({rf for rf, qs in pads.items() if rf != c['ref'] for q in qs if ant.intersects(sbox(q['x']-q['w']/2, q['y']-q['h']/2, q['x']+q['w']/2, q['y']+q['h']/2))})
+    nl = sum(1 for l in r['lines'] if ant.contains(Point(l[2]*M, l[3]*M)) or ant.contains(Point(l[4]*M, l[5]*M)))
+    nv = sum(1 for v in r['vias'] if ant.contains(Point(v[1]*M, v[2]*M)))
+    cu = 0.0
+    for pp in r.get('poured', []):
+        for fl in pp.get('PourFills', []):
+            rings = [g for g in (seg_poly(rg) for rg in fl['path']['complexPolygon']) if len(g) >= 3]
+            if rings:
+                pg = SPoly(rings[0]).buffer(0)
+                for h in rings[1:]: pg = pg.difference(SPoly(h).buffer(0))
+                cu += pg.intersection(ant).area
+    msg = f"天线在{ {'top':'上','bot':'下','left':'左','right':'右'}[side]}边；天线下方和外侧 {F:.0f} mm 内："
+    msg += f"器件 {', '.join(bad) or '无'}，走线 {nl} 段，过孔 {nv} 个，铺铜 {cu:.1f} mm²"
+    report('R1-8', 'P0' if bad or nl or nv or cu > 0.5 else 'OK', f"{c['ref']} 天线净空", msg, len(bad)+nl+nv)
+# 开关节点 → 敏感对象
+ANA = re.compile(r'ADC|VREF|MIC\d?[PN]$|MIC[PN]|MICBIAS|AIN\d|LINE_?IN|HP_?[LR]|PA_IN', re.I)
+swp = []
+for u, L, net, _ in sw_rows: swp += [p for p in netp[net]]
+victims = [(f"晶振 {rf}", q) for rf, qs in pads.items() if re.match(r'[XY]\d', rf) or re.search(r'XTAL|OSC|CRYSTAL', comp[rf]['fp'].upper()) for q in qs]
+victims += [(f"模拟信号 {q['net']}", q) for n, qs in netp.items() if n and ANA.search(n) and not ispwr(n) for q in qs]
+if swp:
+    for name, poly in ants: victims.append((f"{name} 天线", dict(x=poly.centroid.x, y=poly.centroid.y, poly=poly)))
+    worst = {}
+    for vn, q in victims:
+        for p in swp:
+            d = q['poly'].distance(Point(p['x'], p['y'])) if 'poly' in q else gap(p, q)
+            if vn not in worst or d < worst[vn][0]: worst[vn] = (d, p['net'])
+    for vn, (d, net) in sorted(worst.items(), key=lambda x: x[1][0]):
+        lim = TH['sw_victim'] * (0.6 if len(r['layers']) >= 4 else 1)   # 4 层板有内层地屏蔽，放宽（只作参考）
+        lvl = 'P1' if d < lim else 'OK'
+        report('R1-8', lvl, f"开关节点 {net} ↔ {vn}", f"距离 {d:.1f} mm（≥ {lim:.1f}）", round(d, 2))
+# 有模拟音频编解码器时，提醒用户在两种地的做法里选
+codec = sorted({u for n in netp if re.search(r'MIC\d?[PN]$|MIC[PN]|ADC_MIC', n, re.I) for q in netp[n] for u in [q['ref']] if re.match(r'U\d', u)})
+if codec:
+    has_agnd = any('AGND' in n.upper() or n.upper().startswith('AU_GND') for n in netp)
+    report('R1-8', 'INFO', '模拟音频', f"有模拟音频芯片 {', '.join(codec)}：请用户在 ① 完整地 + 分区 / ② AGND 区 + 0Ω 单点 中选；本板{'已有' if has_agnd else '没有'}单独的模拟地网络", None)
+
 # ---------------- 输出 ----------------
 order = {'P0': 0, 'P1': 1, 'INFO': 2, 'OK': 3}
 findings.sort(key=lambda f: (f['rule'], order[f['level']]))
 cnt = collections.Counter((f['rule'], f['level']) for f in findings)
-print(f"布局检查（{TIER} 档）：" + "，".join(f"{rl} P0 {cnt[(rl,'P0')]} / P1 {cnt[(rl,'P1')]} / 通过 {cnt[(rl,'OK')]}" for rl in ('R1-7', 'R1-6', 'R1-3', 'R1-5', 'R1-9')))
+print(f"布局检查（{TIER} 档）：" + "，".join(f"{rl} P0 {cnt[(rl,'P0')]} / P1 {cnt[(rl,'P1')]} / 通过 {cnt[(rl,'OK')]}" for rl in ('R1-7', 'R1-6', 'R1-3', 'R1-5', 'R1-8', 'R1-9')))
 for f in findings:
     if f['level'] != 'OK' or '--all' in sys.argv: print(f"  [{f['level']}] {f['rule']} {f['where']}：{f['msg']}")
 if 'json' in opt: json.dump(findings, open(opt['json'], 'w'), ensure_ascii=False, indent=1)
