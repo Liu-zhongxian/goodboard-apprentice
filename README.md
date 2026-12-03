@@ -45,7 +45,7 @@
 | 好板分析 | ESP-SparkBot 4 个专题（摄像头扇出、DC-DC/USB、音频 AGND、成束线），见 [好板分析-01](好板分析-01-SparkBot与实战派.md) |
 | 粗布检查 `coarse_route.py` | v0.1，考试 1、2 已通过，见 [粗布工具-考试01](粗布工具-考试01.md) |
 | 引脚交叉检查 `cross_all.py` | v0.1，能查出 V1.1 初版的问题 |
-| 扇出预留、扇出顺序、开关回路检查 | 开发中 |
+| 布局检查 `layout_checks.py`（R1-3 扇出预留、R1-5 扇出顺序、R1-7 开关回路） | v0.1，好板 0 误报，能查出 V1.1 第 15、19、23 步的问题 |
 | 原理图生成、布局、布线生成 | 未开始 |
 
 完整目标和验收标准见 [目标验收表.md](目标验收表.md)。
@@ -73,7 +73,7 @@
 python3 -m venv .venv && . .venv/bin/activate
 pip install shapely matplotlib numpy
 
-# 测试案例（T1–T3 用仓库自带的 V1.1 数据，离线可跑）
+# 测试案例（T1–T3、T6–T8 用仓库自带的 V1.1 数据，离线可跑；T4、T9 需要自行导出第三方好板）
 python 测试/run_tests.py
 # 加上真实接入嘉立创 EDA 的案例（T5）
 python 测试/run_tests.py --eda
@@ -82,6 +82,7 @@ python 测试/run_tests.py --eda
 python 脚本/cross_all.py 好板数据/xiaozhike-v1.1.json --remap=粗布结果/v11-初版引脚.json   # 引脚交叉
 python 脚本/coarse_route.py 好板数据/xiaozhike-v1.1.json out/v11 --tier=low                 # 粗布，出 out/v11.png
 python 脚本/bundle_pcb.py 好板数据/xiaozhike-v1.1.json                                     # 斜线、成束统计
+python 脚本/layout_checks.py 好板数据/xiaozhike-v1.1-初版布局.json --tier=low                # 开关回路、扇出预留、扇出顺序
 ```
 
 ## 怎么接入嘉立创 EDA

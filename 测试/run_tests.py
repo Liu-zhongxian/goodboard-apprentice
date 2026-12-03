@@ -59,6 +59,50 @@ def _():
     assert not r['fails'] and 0.4 < share < 0.6, f"布不通 {len(r['fails'])}，底层 {share:.0%}"
     return f"全部布通，粗布底层占比 {share:.0%}（实物 51%）"
 
+V11I = D/'xiaozhike-v1.1-初版布局.json'
+def checks(f, *extra):
+    out = OUT/f'lc-{abs(hash((str(f),)+extra))}.json'
+    run(S/'layout_checks.py', f, '--tier=low', f'--json={out}', *extra)
+    return json.load(open(out))
+
+@case("T6 R1-7 开关回路：V1.1 初版布局报 P0（第 15 步），定稿大幅减少")
+def _():
+    if not V11I.exists():
+        run(S/'make_v11_initial.py', V11, ROOT/'资料/v11-初版布局-project.json', ROOT/'资料/v11-位号重编对照.json', V11I)
+    a = [f for f in checks(V11I) if f['rule'] == 'R1-7' and f['level'] == 'P0']
+    b = [f for f in checks(V11) if f['rule'] == 'R1-7' and f['level'] == 'P0']
+    assert len(a) >= 5 and len(b) <= 1, f"初版 P0 {len(a)}，定稿 P0 {len(b)}"
+    sw = [f for f in a if '开关节点' in f['msg']]
+    return f"初版 P0 {len(a)} 条（如 {sw[0]['where']} {sw[0]['msg']}），定稿 P0 {len(b)} 条"
+
+@case("T7 R1-5 侧向进线顺序：查出 V1.1 初版 J10 电源线顺序颠倒（第 23 步）")
+def _():
+    a = [f for f in checks(V11I) if f['rule'] == 'R1-5' and f['level'] != 'OK' and f['where'].startswith('J10')]
+    b = [f for f in checks(V11) if f['rule'] == 'R1-5' and f['level'] != 'OK']
+    assert a and not b, f"初版 {len(a)} 条，定稿 {len(b)} 条"
+    return f"初版：{a[0]['msg']}；定稿 0 条"
+
+@case("T8 R1-3 扇出预留：把 J10 去耦电容挪到信号脚正前方应报警（模拟第 19 步）")
+def _():
+    d = json.load(open(V11)); r = d['result']
+    c = [c for c in r['comps'] if c['ref'] == 'C13'][0]
+    dx, dy = (46.0/0.0254 - c['x']), (34.8/0.0254 - c['y'])
+    for p in r['pads']:
+        if p[0] == c['id']: p[4] += dx; p[5] += dy
+    f = OUT/'v11-c13.json'; json.dump(d, open(f, 'w'))
+    a = [x for x in checks(f) if x['rule'] == 'R1-3' and x['level'] != 'OK']
+    b = [x for x in checks(V11) if x['rule'] == 'R1-3' and x['level'] != 'OK']
+    assert a and not b, f"挪后 {len(a)} 条，原样 {len(b)} 条"
+    return f"挪后：{a[0]['where']} {a[0]['msg']}；原样 0 条"
+
+@case("T9 好板子不误报：SparkBot、实战派的 R1-3/R1-5/R1-7 都不报（需要自行导出数据）")
+def _():
+    fs = [D/'sparkbot-main-v1.2.json', D/'shizhanpai-v1.0.1.json']
+    if not all(f.exists() for f in fs): raise SkipTest("第三方板子数据不随仓库发布，导出方法见 T4")
+    bad = [(f.stem, x['where']) for f in fs for x in checks(f, '--tier=high') if x['level'] != 'OK']
+    assert not bad, f"误报 {bad}"
+    return "两块好板 0 条误报"
+
 @case("T5 真实接入：经桥接从当前打开的嘉立创 EDA 工程读出 PCB（--eda）")
 def _():
     if '--eda' not in sys.argv: raise SkipTest("加 --eda 运行；需要嘉立创 EDA 专业版 + easyeda-api 桥接（端口 49620）")

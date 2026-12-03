@@ -1,0 +1,2474 @@
+{
+ "version": 1,
+ "name": "小纸壳机器人主板 V1.1（当前 EDA 摆放）",
+ "_comment": "由嘉立创 EDA 当前摆放自动导出；器件外形取包围盒，引脚组按网络归并，卫星件已固定在实际位置。",
+ "board": {
+  "outline": {
+   "type": "rect",
+   "w": 90,
+   "h": 70,
+   "corner_r": 2
+  },
+  "layers": 2,
+  "thickness": 1.6,
+  "track": 0.15,
+  "space": 0.15,
+  "via_d": 0.5,
+  "two_sided": false,
+  "holes": [
+   {
+    "x": 3.5,
+    "y": 3.5,
+    "d": 2.2
+   },
+   {
+    "x": 86.5,
+    "y": 3.5,
+    "d": 2.2
+   },
+   {
+    "x": 3.5,
+    "y": 66.5,
+    "d": 2.2
+   },
+   {
+    "x": 86.5,
+    "y": 66.5,
+    "d": 2.2
+   }
+  ],
+  "keepouts": [
+   {
+    "x": 33.6,
+    "y": 63,
+    "w": 22.8,
+    "h": 7,
+    "reason": "ESP32 天线净空"
+   }
+  ],
+  "mask": "green"
+ },
+ "parts": [
+  {
+   "ref": "J1",
+   "role": "connector",
+   "label": "USB-C",
+   "w": 9.85,
+   "h": 8.03,
+   "pins": [
+    {
+     "id": "VBUS",
+     "side": "N",
+     "pos": 0.5,
+     "count": 2
+    },
+    {
+     "id": "CC1",
+     "side": "N",
+     "pos": 0.373,
+     "count": 1
+    },
+    {
+     "id": "USB_DN",
+     "side": "N",
+     "pos": 0.475,
+     "count": 2
+    },
+    {
+     "id": "USB_DP",
+     "side": "N",
+     "pos": 0.525,
+     "count": 2
+    },
+    {
+     "id": "CC2",
+     "side": "N",
+     "pos": 0.678,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 12.5,
+    "y": 4.69,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "usb_c",
+   "edge": true
+  },
+  {
+   "ref": "J2",
+   "role": "battery",
+   "label": "电池 PH2.0",
+   "w": 6.33,
+   "h": 7.95,
+   "pins": [
+    {
+     "id": "VBAT",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 56.21,
+    "y": 6.98,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J3",
+   "role": "connector",
+   "label": "J3 排针",
+   "w": 7.87,
+   "h": 2.75,
+   "pins": [
+    {
+     "id": "+5V",
+     "side": "N",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "SERVO_PAN",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 6.75,
+    "y": 47.5,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J4",
+   "role": "connector",
+   "label": "J4 排针",
+   "w": 7.87,
+   "h": 2.75,
+   "pins": [
+    {
+     "id": "+5V",
+     "side": "S",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "SERVO_TILT",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 6.75,
+    "y": 42.83,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J5",
+   "role": "connector",
+   "label": "J5 排针",
+   "w": 7.87,
+   "h": 2.75,
+   "pins": [
+    {
+     "id": "+3V3",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "IR_L",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 6.75,
+    "y": 61.5,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J6",
+   "role": "connector",
+   "label": "J6 排针",
+   "w": 7.87,
+   "h": 2.75,
+   "pins": [
+    {
+     "id": "+3V3",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "IR_R",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 6.75,
+    "y": 56.83,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J7",
+   "role": "connector",
+   "label": "J7 排针",
+   "w": 7.87,
+   "h": 2.75,
+   "pins": [
+    {
+     "id": "+3V3",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "TOUCH",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 6.75,
+    "y": 52.17,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J8",
+   "role": "connector",
+   "label": "J8 排针",
+   "w": 10.83,
+   "h": 2.79,
+   "pins": [
+    {
+     "id": "+3V3",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "I2C_SCL",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "I2C_SDA",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 81.0,
+    "y": 45.75,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J9",
+   "role": "connector",
+   "label": "J9 排针",
+   "w": 12.95,
+   "h": 2.79,
+   "pins": [
+    {
+     "id": "+3V3",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "AMP_DIN",
+     "side": "N",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "AMP_BCLK",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "AMP_LRC",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 81.0,
+    "y": 61.5,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J10",
+   "role": "connector",
+   "label": "J10 排针",
+   "w": 12.95,
+   "h": 2.79,
+   "pins": [
+    {
+     "id": "+3V3",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "MIC_WS",
+     "side": "N",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "MIC_SCK",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "MIC_SD",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 81.0,
+    "y": 56.25,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J11",
+   "role": "connector",
+   "label": "J11 排针",
+   "w": 10.41,
+   "h": 2.79,
+   "pins": [
+    {
+     "id": "+3V3",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "IO12",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "IO13",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 82.69,
+    "y": 51.0,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "header",
+   "edge": true
+  },
+  {
+   "ref": "J12",
+   "role": "connector",
+   "label": "摄像头 FPC 24P",
+   "w": 16.6,
+   "h": 6.01,
+   "pins": [
+    {
+     "id": "CAM_D2",
+     "side": "E",
+     "pos": 0.238,
+     "count": 1
+    },
+    {
+     "id": "CAM_D1",
+     "side": "N",
+     "pos": 0.756,
+     "count": 1
+    },
+    {
+     "id": "CAM_D3",
+     "side": "N",
+     "pos": 0.726,
+     "count": 1
+    },
+    {
+     "id": "CAM_D0",
+     "side": "N",
+     "pos": 0.696,
+     "count": 1
+    },
+    {
+     "id": "CAM_D4",
+     "side": "N",
+     "pos": 0.666,
+     "count": 1
+    },
+    {
+     "id": "CAM_PCLK",
+     "side": "N",
+     "pos": 0.636,
+     "count": 1
+    },
+    {
+     "id": "CAM_D5",
+     "side": "N",
+     "pos": 0.605,
+     "count": 1
+    },
+    {
+     "id": "CAM_D6",
+     "side": "N",
+     "pos": 0.545,
+     "count": 1
+    },
+    {
+     "id": "CAM_XCLK",
+     "side": "N",
+     "pos": 0.515,
+     "count": 1
+    },
+    {
+     "id": "CAM_D7",
+     "side": "N",
+     "pos": 0.485,
+     "count": 1
+    },
+    {
+     "id": "+3V3",
+     "side": "N",
+     "pos": 0.455,
+     "count": 1
+    },
+    {
+     "id": "CAM_1V2",
+     "side": "N",
+     "pos": 0.425,
+     "count": 1
+    },
+    {
+     "id": "CAM_HREF",
+     "side": "N",
+     "pos": 0.395,
+     "count": 1
+    },
+    {
+     "id": "CAM_PWDN",
+     "side": "N",
+     "pos": 0.364,
+     "count": 1
+    },
+    {
+     "id": "CAM_VSYNC",
+     "side": "N",
+     "pos": 0.334,
+     "count": 1
+    },
+    {
+     "id": "CAM_RST",
+     "side": "N",
+     "pos": 0.304,
+     "count": 1
+    },
+    {
+     "id": "I2C_SCL",
+     "side": "N",
+     "pos": 0.274,
+     "count": 1
+    },
+    {
+     "id": "CAM_2V8",
+     "side": "N",
+     "pos": 0.244,
+     "count": 1
+    },
+    {
+     "id": "I2C_SDA",
+     "side": "W",
+     "pos": 0.238,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 45.15,
+    "y": 31.41,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "fpc",
+   "edge": false
+  },
+  {
+   "ref": "L1",
+   "role": "inductor",
+   "label": "L1 1µH",
+   "w": 8.4,
+   "h": 6.85,
+   "pins": [
+    {
+     "id": "IP_SW",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "VBAT",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 45.0,
+    "y": 14.0,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "inductor"
+  },
+  {
+   "ref": "L2",
+   "role": "inductor",
+   "label": "L2 1µH",
+   "w": 6.85,
+   "h": 8.4,
+   "pins": [
+    {
+     "id": "TPS_L1",
+     "side": "N",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "TPS_L2",
+     "side": "S",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 74.81,
+    "y": 17.5,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "inductor"
+  },
+  {
+   "ref": "SW1",
+   "role": "button",
+   "label": "SW1",
+   "w": 7.0,
+   "h": 5.35,
+   "pins": [
+    {
+     "id": "KEY_SW",
+     "side": "W",
+     "pos": 0.155,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 24.75,
+    "y": 3.38,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "button",
+   "edge": true
+  },
+  {
+   "ref": "SW2",
+   "role": "button",
+   "label": "SW2",
+   "w": 9.7,
+   "h": 7.31,
+   "pins": [
+    {
+     "id": "VBAT",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "TPS_EN",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 73.13,
+    "y": 4.98,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "button",
+   "edge": true
+  },
+  {
+   "ref": "SW3",
+   "role": "button",
+   "label": "SW3",
+   "w": 7.0,
+   "h": 5.35,
+   "pins": [
+    {
+     "id": "ESP_EN",
+     "side": "W",
+     "pos": 0.154,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 20.81,
+    "y": 65.92,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "button",
+   "edge": true
+  },
+  {
+   "ref": "SW4",
+   "role": "button",
+   "label": "SW4",
+   "w": 7.0,
+   "h": 5.35,
+   "pins": [
+    {
+     "id": "ESP_BOOT",
+     "side": "W",
+     "pos": 0.154,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 62.44,
+    "y": 43.75,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "button",
+   "edge": true
+  },
+  {
+   "ref": "U1",
+   "role": "rf_module",
+   "label": "ESP32-S3 模组",
+   "w": 19.0,
+   "h": 26.17,
+   "pins": [
+    {
+     "id": "+3V3",
+     "side": "W",
+     "pos": 0.209,
+     "count": 1
+    },
+    {
+     "id": "ESP_EN",
+     "side": "W",
+     "pos": 0.257,
+     "count": 1
+    },
+    {
+     "id": "IR_L",
+     "side": "W",
+     "pos": 0.306,
+     "count": 1
+    },
+    {
+     "id": "IR_R",
+     "side": "W",
+     "pos": 0.354,
+     "count": 1
+    },
+    {
+     "id": "SERVO_PAN",
+     "side": "W",
+     "pos": 0.403,
+     "count": 1
+    },
+    {
+     "id": "SERVO_TILT",
+     "side": "W",
+     "pos": 0.451,
+     "count": 1
+    },
+    {
+     "id": "TOUCH",
+     "side": "W",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "CAM_D7",
+     "side": "W",
+     "pos": 0.548,
+     "count": 1
+    },
+    {
+     "id": "CAM_HREF",
+     "side": "W",
+     "pos": 0.597,
+     "count": 1
+    },
+    {
+     "id": "CAM_VSYNC",
+     "side": "W",
+     "pos": 0.645,
+     "count": 1
+    },
+    {
+     "id": "I2C_SDA",
+     "side": "W",
+     "pos": 0.694,
+     "count": 1
+    },
+    {
+     "id": "USB_DN",
+     "side": "W",
+     "pos": 0.742,
+     "count": 1
+    },
+    {
+     "id": "USB_DP",
+     "side": "W",
+     "pos": 0.791,
+     "count": 1
+    },
+    {
+     "id": "CAM_D6",
+     "side": "W",
+     "pos": 0.84,
+     "count": 1
+    },
+    {
+     "id": "I2C_SCL",
+     "side": "S",
+     "pos": 0.266,
+     "count": 1
+    },
+    {
+     "id": "BAT_ADC",
+     "side": "S",
+     "pos": 0.333,
+     "count": 1
+    },
+    {
+     "id": "CAM_D5",
+     "side": "S",
+     "pos": 0.4,
+     "count": 1
+    },
+    {
+     "id": "IO12",
+     "side": "S",
+     "pos": 0.467,
+     "count": 1
+    },
+    {
+     "id": "IO13",
+     "side": "S",
+     "pos": 0.533,
+     "count": 1
+    },
+    {
+     "id": "CAM_PCLK",
+     "side": "S",
+     "pos": 0.6,
+     "count": 1
+    },
+    {
+     "id": "CAM_D4",
+     "side": "S",
+     "pos": 0.667,
+     "count": 1
+    },
+    {
+     "id": "CAM_D0",
+     "side": "S",
+     "pos": 0.734,
+     "count": 1
+    },
+    {
+     "id": "CAM_D3",
+     "side": "S",
+     "pos": 0.801,
+     "count": 1
+    },
+    {
+     "id": "CAM_PWDN",
+     "side": "E",
+     "pos": 0.839,
+     "count": 1
+    },
+    {
+     "id": "ESP_BOOT",
+     "side": "E",
+     "pos": 0.791,
+     "count": 1
+    },
+    {
+     "id": "CAM_D1",
+     "side": "E",
+     "pos": 0.597,
+     "count": 1
+    },
+    {
+     "id": "AMP_DIN",
+     "side": "E",
+     "pos": 0.548,
+     "count": 1
+    },
+    {
+     "id": "AMP_BCLK",
+     "side": "E",
+     "pos": 0.5,
+     "count": 1
+    },
+    {
+     "id": "AMP_LRC",
+     "side": "E",
+     "pos": 0.451,
+     "count": 1
+    },
+    {
+     "id": "MIC_SD",
+     "side": "E",
+     "pos": 0.403,
+     "count": 1
+    },
+    {
+     "id": "CAM_D2",
+     "side": "E",
+     "pos": 0.354,
+     "count": 1
+    },
+    {
+     "id": "CAM_XCLK",
+     "side": "E",
+     "pos": 0.306,
+     "count": 1
+    },
+    {
+     "id": "MIC_SCK",
+     "side": "E",
+     "pos": 0.257,
+     "count": 1
+    },
+    {
+     "id": "MIC_WS",
+     "side": "E",
+     "pos": 0.209,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 45.0,
+    "y": 53.46,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "module",
+   "keepout": {
+    "N": 0,
+    "S": 0,
+    "E": 5,
+    "W": 5
+   }
+  },
+  {
+   "ref": "U2",
+   "role": "other",
+   "label": "USBLC6 ESD",
+   "w": 3.58,
+   "h": 3.57,
+   "pins": [
+    {
+     "id": "USB_DN",
+     "side": "S",
+     "pos": 0.235,
+     "count": 2
+    },
+    {
+     "id": "USB_DP",
+     "side": "S",
+     "pos": 0.765,
+     "count": 2
+    },
+    {
+     "id": "VBUS",
+     "side": "N",
+     "pos": 0.5,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 20.2,
+    "y": 9.45,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "sot"
+  },
+  {
+   "ref": "U3",
+   "role": "charger",
+   "label": "IP5306 充电/升压",
+   "w": 6.0,
+   "h": 7.09,
+   "pins": [
+    {
+     "id": "VBUS",
+     "side": "S",
+     "pos": 0.183,
+     "count": 1
+    },
+    {
+     "id": "I2C_SCL",
+     "side": "S",
+     "pos": 0.394,
+     "count": 1
+    },
+    {
+     "id": "I2C_SDA",
+     "side": "S",
+     "pos": 0.606,
+     "count": 1
+    },
+    {
+     "id": "PWR_KEY",
+     "side": "N",
+     "pos": 0.817,
+     "count": 1
+    },
+    {
+     "id": "IP_BATS",
+     "side": "N",
+     "pos": 0.606,
+     "count": 1
+    },
+    {
+     "id": "IP_SW",
+     "side": "N",
+     "pos": 0.394,
+     "count": 1
+    },
+    {
+     "id": "+5V",
+     "side": "N",
+     "pos": 0.183,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 32.99,
+    "y": 14.04,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "qfn",
+   "heat_mw": 400
+  },
+  {
+   "ref": "U4",
+   "role": "dcdc",
+   "label": "TPS63021 3.3V",
+   "w": 4.4,
+   "h": 4.15,
+   "pins": [
+    {
+     "id": "VBAT",
+     "side": "S",
+     "pos": 0.424,
+     "count": 3
+    },
+    {
+     "id": "+3V3",
+     "side": "S",
+     "pos": 0.5,
+     "count": 3
+    },
+    {
+     "id": "TPS_EN",
+     "side": "N",
+     "pos": 0.386,
+     "count": 1
+    },
+    {
+     "id": "TPS_L2",
+     "side": "S",
+     "pos": 0.784,
+     "count": 2
+    },
+    {
+     "id": "TPS_L1",
+     "side": "N",
+     "pos": 0.784,
+     "count": 2
+    }
+   ],
+   "placed": {
+    "x": 67.5,
+    "y": 17.82,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "qfn",
+   "heat_mw": 300
+  },
+  {
+   "ref": "U5",
+   "role": "ldo",
+   "label": "ME6211 2.8V",
+   "w": 3.7,
+   "h": 3.2,
+   "pins": [
+    {
+     "id": "CAM_2V8",
+     "side": "W",
+     "pos": 0.797,
+     "count": 1
+    },
+    {
+     "id": "+3V3",
+     "side": "E",
+     "pos": 0.5,
+     "count": 2
+    }
+   ],
+   "placed": {
+    "x": 63.0,
+    "y": 34.0,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "sot",
+   "heat_mw": 60
+  },
+  {
+   "ref": "U6",
+   "role": "ldo",
+   "label": "ME6211 1.2V",
+   "w": 3.55,
+   "h": 3.7,
+   "pins": [
+    {
+     "id": "+3V3",
+     "side": "S",
+     "pos": 0.5,
+     "count": 2
+    },
+    {
+     "id": "CAM_1V2",
+     "side": "N",
+     "pos": 0.233,
+     "count": 1
+    }
+   ],
+   "placed": {
+    "x": 63.0,
+    "y": 27.5,
+    "rot": 0,
+    "side": "top"
+   },
+   "shape": "sot",
+   "heat_mw": 60
+  }
+ ],
+ "nets": [
+  {
+   "name": "+3V3",
+   "class": "power",
+   "width": 1,
+   "pins": [
+    [
+     "J5",
+     "+3V3"
+    ],
+    [
+     "J6",
+     "+3V3"
+    ],
+    [
+     "J7",
+     "+3V3"
+    ],
+    [
+     "J8",
+     "+3V3"
+    ],
+    [
+     "J9",
+     "+3V3"
+    ],
+    [
+     "J10",
+     "+3V3"
+    ],
+    [
+     "J11",
+     "+3V3"
+    ],
+    [
+     "J12",
+     "+3V3"
+    ],
+    [
+     "U1",
+     "+3V3"
+    ],
+    [
+     "U4",
+     "+3V3"
+    ],
+    [
+     "U5",
+     "+3V3"
+    ],
+    [
+     "U6",
+     "+3V3"
+    ]
+   ]
+  },
+  {
+   "name": "+5V",
+   "class": "power",
+   "width": 1,
+   "pins": [
+    [
+     "J3",
+     "+5V"
+    ],
+    [
+     "J4",
+     "+5V"
+    ],
+    [
+     "U3",
+     "+5V"
+    ]
+   ]
+  },
+  {
+   "name": "AMP_BCLK",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J9",
+     "AMP_BCLK"
+    ],
+    [
+     "U1",
+     "AMP_BCLK"
+    ]
+   ]
+  },
+  {
+   "name": "AMP_DIN",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J9",
+     "AMP_DIN"
+    ],
+    [
+     "U1",
+     "AMP_DIN"
+    ]
+   ]
+  },
+  {
+   "name": "AMP_LRC",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J9",
+     "AMP_LRC"
+    ],
+    [
+     "U1",
+     "AMP_LRC"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_1V2",
+   "class": "power",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_1V2"
+    ],
+    [
+     "U6",
+     "CAM_1V2"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_2V8",
+   "class": "power",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_2V8"
+    ],
+    [
+     "U5",
+     "CAM_2V8"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_D0",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_D0"
+    ],
+    [
+     "U1",
+     "CAM_D0"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_D1",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_D1"
+    ],
+    [
+     "U1",
+     "CAM_D1"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_D2",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_D2"
+    ],
+    [
+     "U1",
+     "CAM_D2"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_D3",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_D3"
+    ],
+    [
+     "U1",
+     "CAM_D3"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_D4",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_D4"
+    ],
+    [
+     "U1",
+     "CAM_D4"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_D5",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_D5"
+    ],
+    [
+     "U1",
+     "CAM_D5"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_D6",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_D6"
+    ],
+    [
+     "U1",
+     "CAM_D6"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_D7",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_D7"
+    ],
+    [
+     "U1",
+     "CAM_D7"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_HREF",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_HREF"
+    ],
+    [
+     "U1",
+     "CAM_HREF"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_PCLK",
+   "class": "clock",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_PCLK"
+    ],
+    [
+     "U1",
+     "CAM_PCLK"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_PWDN",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_PWDN"
+    ],
+    [
+     "U1",
+     "CAM_PWDN"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_VSYNC",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_VSYNC"
+    ],
+    [
+     "U1",
+     "CAM_VSYNC"
+    ]
+   ]
+  },
+  {
+   "name": "CAM_XCLK",
+   "class": "clock",
+   "width": 1,
+   "pins": [
+    [
+     "J12",
+     "CAM_XCLK"
+    ],
+    [
+     "U1",
+     "CAM_XCLK"
+    ]
+   ]
+  },
+  {
+   "name": "ESP_BOOT",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "SW4",
+     "ESP_BOOT"
+    ],
+    [
+     "U1",
+     "ESP_BOOT"
+    ]
+   ]
+  },
+  {
+   "name": "ESP_EN",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "SW3",
+     "ESP_EN"
+    ],
+    [
+     "U1",
+     "ESP_EN"
+    ]
+   ]
+  },
+  {
+   "name": "I2C_SCL",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J8",
+     "I2C_SCL"
+    ],
+    [
+     "J12",
+     "I2C_SCL"
+    ],
+    [
+     "U1",
+     "I2C_SCL"
+    ],
+    [
+     "U3",
+     "I2C_SCL"
+    ]
+   ]
+  },
+  {
+   "name": "I2C_SDA",
+   "class": "bus",
+   "width": 1,
+   "pins": [
+    [
+     "J8",
+     "I2C_SDA"
+    ],
+    [
+     "J12",
+     "I2C_SDA"
+    ],
+    [
+     "U1",
+     "I2C_SDA"
+    ],
+    [
+     "U3",
+     "I2C_SDA"
+    ]
+   ]
+  },
+  {
+   "name": "IO12",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J11",
+     "IO12"
+    ],
+    [
+     "U1",
+     "IO12"
+    ]
+   ]
+  },
+  {
+   "name": "IO13",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J11",
+     "IO13"
+    ],
+    [
+     "U1",
+     "IO13"
+    ]
+   ]
+  },
+  {
+   "name": "IP_SW",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "L1",
+     "IP_SW"
+    ],
+    [
+     "U3",
+     "IP_SW"
+    ]
+   ]
+  },
+  {
+   "name": "IR_L",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J5",
+     "IR_L"
+    ],
+    [
+     "U1",
+     "IR_L"
+    ]
+   ]
+  },
+  {
+   "name": "IR_R",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J6",
+     "IR_R"
+    ],
+    [
+     "U1",
+     "IR_R"
+    ]
+   ]
+  },
+  {
+   "name": "MIC_SCK",
+   "class": "analog",
+   "width": 1,
+   "pins": [
+    [
+     "J10",
+     "MIC_SCK"
+    ],
+    [
+     "U1",
+     "MIC_SCK"
+    ]
+   ]
+  },
+  {
+   "name": "MIC_SD",
+   "class": "analog",
+   "width": 1,
+   "pins": [
+    [
+     "J10",
+     "MIC_SD"
+    ],
+    [
+     "U1",
+     "MIC_SD"
+    ]
+   ]
+  },
+  {
+   "name": "MIC_WS",
+   "class": "analog",
+   "width": 1,
+   "pins": [
+    [
+     "J10",
+     "MIC_WS"
+    ],
+    [
+     "U1",
+     "MIC_WS"
+    ]
+   ]
+  },
+  {
+   "name": "SERVO_PAN",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J3",
+     "SERVO_PAN"
+    ],
+    [
+     "U1",
+     "SERVO_PAN"
+    ]
+   ]
+  },
+  {
+   "name": "SERVO_TILT",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J4",
+     "SERVO_TILT"
+    ],
+    [
+     "U1",
+     "SERVO_TILT"
+    ]
+   ]
+  },
+  {
+   "name": "TOUCH",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "J7",
+     "TOUCH"
+    ],
+    [
+     "U1",
+     "TOUCH"
+    ]
+   ]
+  },
+  {
+   "name": "TPS_EN",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "SW2",
+     "TPS_EN"
+    ],
+    [
+     "U4",
+     "TPS_EN"
+    ]
+   ]
+  },
+  {
+   "name": "TPS_L1",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "L2",
+     "TPS_L1"
+    ],
+    [
+     "U4",
+     "TPS_L1"
+    ]
+   ]
+  },
+  {
+   "name": "TPS_L2",
+   "class": "misc",
+   "width": 1,
+   "pins": [
+    [
+     "L2",
+     "TPS_L2"
+    ],
+    [
+     "U4",
+     "TPS_L2"
+    ]
+   ]
+  },
+  {
+   "name": "USB_DN",
+   "class": "high_speed",
+   "width": 1,
+   "pins": [
+    [
+     "J1",
+     "USB_DN"
+    ],
+    [
+     "U1",
+     "USB_DN"
+    ],
+    [
+     "U2",
+     "USB_DN"
+    ]
+   ]
+  },
+  {
+   "name": "USB_DP",
+   "class": "high_speed",
+   "width": 1,
+   "pins": [
+    [
+     "J1",
+     "USB_DP"
+    ],
+    [
+     "U1",
+     "USB_DP"
+    ],
+    [
+     "U2",
+     "USB_DP"
+    ]
+   ]
+  },
+  {
+   "name": "VBAT",
+   "class": "power",
+   "width": 1,
+   "pins": [
+    [
+     "J2",
+     "VBAT"
+    ],
+    [
+     "L1",
+     "VBAT"
+    ],
+    [
+     "SW2",
+     "VBAT"
+    ],
+    [
+     "U4",
+     "VBAT"
+    ]
+   ]
+  },
+  {
+   "name": "VBUS",
+   "class": "power",
+   "width": 1,
+   "pins": [
+    [
+     "J1",
+     "VBUS"
+    ],
+    [
+     "U2",
+     "VBUS"
+    ],
+    [
+     "U3",
+     "VBUS"
+    ]
+   ]
+  }
+ ],
+ "satellites": [
+  {
+   "ref": "C1",
+   "kind": "decoupling",
+   "parent": [
+    "U2",
+    "VBUS"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 23.62,
+    "y": 19.83,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C3",
+   "kind": "dcdc_cap",
+   "parent": [
+    "L1",
+    "VBAT"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 45.0,
+    "y": 5.83,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C4",
+   "kind": "dcdc_cap",
+   "parent": [
+    "U3",
+    "IP_BATS"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 37.12,
+    "y": 3.5,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C5",
+   "kind": "decoupling",
+   "parent": [
+    "U3",
+    "+5V"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 32.62,
+    "y": 22.75,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C6",
+   "kind": "decoupling",
+   "parent": [
+    "U3",
+    "+5V"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 38.25,
+    "y": 22.75,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C7",
+   "kind": "decoupling",
+   "parent": [
+    "U3",
+    "+5V"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 43.87,
+    "y": 22.75,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C8",
+   "kind": "dcdc_cap",
+   "parent": [
+    "U4",
+    "VBAT"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 60.75,
+    "y": 22.17,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C9",
+   "kind": "dcdc_cap",
+   "parent": [
+    "U4",
+    "VBAT"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 60.75,
+    "y": 18.67,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C10",
+   "kind": "dcdc_cap",
+   "parent": [
+    "U4",
+    "VBAT"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 60.75,
+    "y": 15.17,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C11",
+   "kind": "dcdc_cap",
+   "parent": [
+    "U4",
+    "+3V3"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 63.0,
+    "y": 11.67,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C12",
+   "kind": "dcdc_cap",
+   "parent": [
+    "U4",
+    "+3V3"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 68.06,
+    "y": 10.73,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C13",
+   "kind": "dcdc_cap",
+   "parent": [
+    "U4",
+    "+3V3"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 63.0,
+    "y": 8.4,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C14",
+   "kind": "decoupling",
+   "parent": [
+    "U1",
+    "+3V3"
+   ],
+   "w": 4.08,
+   "h": 1.96,
+   "placed": {
+    "x": 29.81,
+    "y": 60.67,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C15",
+   "kind": "decoupling",
+   "parent": [
+    "U1",
+    "+3V3"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 29.81,
+    "y": 57.17,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C16",
+   "kind": "decoupling",
+   "parent": [
+    "SW3",
+    "ESP_EN"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 29.81,
+    "y": 64.17,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C17",
+   "kind": "decoupling",
+   "parent": [
+    "U1",
+    "BAT_ADC"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 56.86,
+    "y": 29.93,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C18",
+   "kind": "bulk",
+   "parent": [
+    "J4",
+    "+5V"
+   ],
+   "w": 8.84,
+   "h": 6.9,
+   "placed": {
+    "x": 7.87,
+    "y": 37.25,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true,
+   "value": "470uF"
+  },
+  {
+   "ref": "R1",
+   "kind": "pull",
+   "parent": [
+    "J1",
+    "CC1"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 4.5,
+    "y": 12.25,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R2",
+   "kind": "pull",
+   "parent": [
+    "J1",
+    "CC2"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 12.37,
+    "y": 12.25,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R3",
+   "kind": "pull",
+   "parent": [
+    "U2",
+    "VBUS"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 23.62,
+    "y": 16.33,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R4",
+   "kind": "pull",
+   "parent": [
+    "U3",
+    "IP_BATS"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 37.12,
+    "y": 6.42,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R5",
+   "kind": "pull",
+   "parent": [
+    "SW1",
+    "KEY_SW"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 25.87,
+    "y": 8.4,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R6",
+   "kind": "pull",
+   "parent": [
+    "J8",
+    "I2C_SCL"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 72.0,
+    "y": 46.67,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R7",
+   "kind": "pull",
+   "parent": [
+    "J8",
+    "I2C_SDA"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 72.0,
+    "y": 43.75,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R9",
+   "kind": "pull",
+   "parent": [
+    "SW3",
+    "ESP_EN"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 29.81,
+    "y": 67.08,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R11",
+   "kind": "divider",
+   "parent": [
+    "U4",
+    "VBAT"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 56.86,
+    "y": 35.86,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R12",
+   "kind": "divider",
+   "parent": [
+    "U1",
+    "BAT_ADC"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 56.86,
+    "y": 32.89,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C19",
+   "kind": "decoupling",
+   "parent": [
+    "U5",
+    "+3V3"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 67.0,
+    "y": 35.2,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C20",
+   "kind": "decoupling",
+   "parent": [
+    "U5",
+    "CAM_2V8"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 67.0,
+    "y": 32.8,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C21",
+   "kind": "decoupling",
+   "parent": [
+    "U6",
+    "+3V3"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 67.0,
+    "y": 28.7,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C22",
+   "kind": "decoupling",
+   "parent": [
+    "U6",
+    "CAM_1V2"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 67.0,
+    "y": 26.3,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C23",
+   "kind": "decoupling",
+   "parent": [
+    "J12",
+    "CAM_2V8"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 33.43,
+    "y": 35.56,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C24",
+   "kind": "decoupling",
+   "parent": [
+    "J12",
+    "CAM_1V2"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 33.43,
+    "y": 32.89,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C25",
+   "kind": "decoupling",
+   "parent": [
+    "J12",
+    "+3V3"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 33.43,
+    "y": 30.23,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "C26",
+   "kind": "decoupling",
+   "parent": [
+    "J12",
+    "CAM_RST"
+   ],
+   "w": 3.03,
+   "h": 1.67,
+   "placed": {
+    "x": 29.72,
+    "y": 32.89,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R13",
+   "kind": "pull",
+   "parent": [
+    "J12",
+    "CAM_RST"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 29.72,
+    "y": 35.56,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  },
+  {
+   "ref": "R14",
+   "kind": "pull",
+   "parent": [
+    "J12",
+    "CAM_PWDN"
+   ],
+   "w": 2.92,
+   "h": 1.47,
+   "placed": {
+    "x": 29.72,
+    "y": 30.23,
+    "rot": 0,
+    "side": "top"
+   },
+   "pinned": true
+  }
+ ],
+ "rules": []
+}
