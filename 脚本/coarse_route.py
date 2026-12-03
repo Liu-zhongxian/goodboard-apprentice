@@ -3,6 +3,7 @@
 # 输出：布不通的连接、拥堵热点(R1-2)、绕远的连接和被圈住的器件(R1-4)、过孔数、总线长；以及与实际走线的线长对比。
 # usage: coarse_route.py data.json out_prefix [--tier=high|low] [--grid=mm] [--remap=remap.json] [--iters=8] [--skip=GND,AGND]
 import json, sys, math, heapq, collections, time
+PWRK = ('3V3', 'VDD', 'VBAT', '5V', 'VBUS', '2V8', '1V5', '1V2', 'VCC', 'VIN', 'VOUT', 'VSYS', 'BAT', 'PW_', '3.9V', '3R3', '4R2')
 from shapely.geometry import Polygon as SPoly, Point
 from shapely.ops import unary_union
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
@@ -12,7 +13,7 @@ opt = dict(a[2:].split('=', 1) for a in sys.argv[1:] if a.startswith('--') and '
 TIER = opt.get('tier', 'high')
 P = {  # 档位参数（初值，待考试标定）
     'high': dict(grid=0.30, clear=0.10, via_cost=1.0, bot_cost=1.0),
-    'low':  dict(grid=0.50, clear=0.25, via_cost=3.0, bot_cost=3.0),
+    'low':  dict(grid=0.50, clear=0.25, via_cost=1.0, bot_cost=1.0),   # 2026-12-04 用 4 块低密度好板标定：底层占比 粗布 41–58% ≈ 实物 33–60%（原值 3/3 只估出 1%）
 }[TIER]
 G = float(opt.get('grid', P['grid'])); ITERS = int(opt.get('iters', 8))
 SKIP = set(opt.get('skip', 'GND,AGND,GND1,GND2,GND3').split(','))
@@ -29,6 +30,8 @@ def seg_poly(pg):
                     pts.append((pg[i], pg[i+1])); i += 2
                 continue
             if t in ('ARC', 'CARC'): pts.append((pg[i+2], pg[i+3])); i += 4; continue
+            if t == 'CIRCLE':   # 圆：CIRCLE 圆心x 圆心y 半径
+                cx, cy, rr = pg[i+1:i+4]; pts += [(cx+rr*math.cos(a/32*math.pi), cy+rr*math.sin(a/32*math.pi)) for a in range(64)]; i += 4; continue
             if t == 'R':   # 矩形：R 左上x 左上y 宽 高 旋转 圆角
                 x, y, w, h = pg[i+1:i+5]; pts += [(x, y), (x+w, y), (x+w, y-h), (x, y-h)]; i += 7; continue
             i += 1; continue
@@ -72,6 +75,7 @@ nets = sorted({p['net'] for p in pads if p['net'] and p['net'] not in SKIP})
 nid = {n: i for i, n in enumerate(nets)}
 # owner[layer][cell]: -1 空，-2 禁止（无网络焊盘、跳过的网络焊盘），>=0 该网络的焊盘
 owner = [[-1]*N for _ in range(2)]
+cdist = [dict(), dict()]   # 格子归离它最近的焊盘（细间距焊盘间距 = 网格时，中间格不再判成冲突）
 padcells = []
 for p in pads:
     o = nid.get(p['net'], -2)
@@ -86,11 +90,27 @@ for p in pads:
                 incore = abs(cx-p['x']) <= max(p['w']/2, G/2) and abs(cy-p['y']) <= max(p['h']/2, G/2)
                 if incore: core.add(L*N+c)
                 cur = owner[L][c]
-                if incore and o >= 0: owner[L][c] = o if cur in (-1, o) else -2
+                dd = math.hypot(cx-p['x'], cy-p['y'])
+                if incore and o >= 0:
+                    if cur in (-1, o) or cur <= -3: owner[L][c] = o; cdist[L][c] = dd
+                    elif cur >= 0 and dd < cdist[L].get(c, 1e9) - 1e-6: owner[L][c] = o; cdist[L][c] = dd
+                    elif cur >= 0 and abs(dd - cdist[L].get(c, 1e9)) <= 1e-6: owner[L][c] = -2   # 真正等距才算冲突
+                    continue
                 elif cur == -1: owner[L][c] = -2 if o < 0 else -3 - o   # 焊盘的间隙环：只有本网络能进
                 elif cur != o and cur != -3 - o: owner[L][c] = -2
+    if o >= 0:   # 每个有网络的焊盘至少占住中心所在的格（细间距时可能一格都没分到）
+        i, j = cell(p['x'], p['y'])
+        for L in p['lays']:
+            c = j*NX+i
+            if owner[L][c] != o: owner[L][c] = o; cdist[L][c] = 0.0
+            core.add(L*N+c)
     if not core:
         i, j = cell(p['x'], p['y']); core = {L*N+j*NX+i for L in p['lays']}
+    for s_ in core:   # 焊盘和周围一格总是可布：板边连接器的焊盘常落在铺铜框外
+        c_ = s_ % N; ci, cj = c_ % NX, c_ // NX
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                if 0 <= ci+di < NX and 0 <= cj+dj < NY: inside[(cj+dj)*NX+ci+di] = 1
     p['cells'] = core
     if o >= 0: padcells.append(p)
 def passable(L, c, n):
@@ -190,7 +210,6 @@ for it in range(ITERS):
 
 # ---------- 按顺序布（--seq）：差分 → 电源 → 其他；先布的锁定、按线宽占格，后布的只能绕或打孔（模拟真实布线顺序，R1-4） ----------
 import re
-PWRK = ('3V3', 'VDD', 'VBAT', '5V', 'VBUS', '2V8', '1V5', '1V2', 'VCC', 'VIN', 'VOUT', 'VSYS')
 def ncls(n):
     u = nets[n].upper()
     if re.search(r'(^|_)D[+-]$|_D[PN]$|^D[PN]$', u): return 0
@@ -260,8 +279,13 @@ for d in out['detour']:
     for rf in (d[4].split('.')[0], d[5].split('.')[0]): byref[rf].append(d)
 out['enclosed'] = sorted([rf for rf, ds in byref.items() if rf and sum(1 for d in ds if d[0] > 2.5 and d[1] > 5) >= max(1, len(ds)/2)])
 # 低密度档：一根连接要打 ≥ 4 个孔（≥ 2 段底层跳线）才出得去，就算被圈住
-VMAX = int(opt.get('vmax', 4 if TIER == 'low' else 99))
-out['via_heavy'] = sorted([c for c in out.get('conn_vias', []) if c[0] >= VMAX], reverse=True)
+# 好板实测（2026-12-04，6 块 2 层板）：信号网络每网过孔最多 4–5 个；电源网络为过电流常打 10–19 个，属正常
+VMAX = int(opt.get('vmax', 6 if TIER == 'low' else 99))   # 高密度档本来就靠打孔走线，不报
+pernet = collections.defaultdict(lambda: [0, []])
+for v, net, a, b, ln in out.get('conn_vias', []):
+    if any(k in net.upper() for k in PWRK) or 'GND' in net.upper(): continue
+    pernet[net][0] += v; pernet[net][1].append(f"{a}→{b}")
+out['via_heavy'] = sorted([(v, net, lst[0], lst[-1].split('→')[-1], 0) for net, (v, lst) in pernet.items() if v >= VMAX], reverse=True)
 cmp = [(n, round(netlen[n], 1), round(real[n], 1)) for n in netlen if real.get(n)]
 out['len_vs_real'] = dict(coarse=round(sum(c[1] for c in cmp)), real=round(sum(c[2] for c in cmp)), nets=len(cmp))
 json.dump(out, open(OUT+'.json', 'w'), ensure_ascii=False, indent=1)
@@ -275,7 +299,7 @@ for h in hot[:10]: print(f"  层{h['layer']} ({h['x']},{h['y']}) {h['cells']} �
 print("绕远最多的连接（绕远比、粗布长、直线距离）：")
 for d in out['detour'][:10]: print("  ", d)
 print("疑似被圈住的器件:", out['enclosed'])
-if out['via_heavy']: print(f"打孔 ≥ {VMAX} 个才连得上的线（R1-4 被圈住）:", "; ".join(f"{c[1]} {c[2]}→{c[3]} {c[0]} 孔" for c in out['via_heavy'][:10]))
+if out['via_heavy']: print(f"整网打孔 ≥ {VMAX} 个才连得上的信号线（R1-4 被圈住）:", "; ".join(f"{c[1]} {c[2]}→{c[3]} {c[0]} 孔" for c in out['via_heavy'][:10]))
 
 # ---------- 出图 ----------
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt

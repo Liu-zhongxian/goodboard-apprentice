@@ -42,7 +42,7 @@
 | 部分 | 状态 |
 |---|---|
 | 布线规则框架 | v0.1，已用好板分析修订 |
-| 好板分析 | ESP-SparkBot 4 个专题（摄像头扇出、DC-DC/USB、音频 AGND、成束线），见 [好板分析-01](好板分析-01-SparkBot与实战派.md) |
+| 好板分析 | ESP-SparkBot 4 个专题（摄像头扇出、DC-DC/USB、音频 AGND、成束线），见 [好板分析-01](好板分析-01-SparkBot与实战派.md)；另有 6 块 2 层板的密度档位统计，见 [好板分析-02](好板分析-02-六块2层板与密度档位.md) |
 | 粗布检查 `coarse_route.py` | v0.1，考试 1、2 已通过，见 [粗布工具-考试01](粗布工具-考试01.md) |
 | 引脚交叉检查 `cross_all.py` | v0.1，能查出 V1.1 初版的问题 |
 | 布局检查 `layout_checks.py`（R1-3 扇出预留、R1-5 扇出顺序、R1-6 去耦就近、R1-7 开关回路、R1-9 差分线切板） | v0.1，好板 0 误报，能查出 V1.1 第 15、19、23 步的问题 |
@@ -107,5 +107,6 @@ python 脚本/layout_checks.py 好板数据/xiaozhike-v1.1-初版布局.json --t
 
 - [ESP-SparkBot](https://oshwhub.com/esp-college/esp-sparkbot)（乐鑫）
 - [立创·实战派 ESP32-S3](https://oshwhub.com/li-chuang-kai-fa-ban/li-chuang-shi-zhan-pai-esp32-s3-kai-fa-ban)（立创）
+- [Moji 2.0](https://oshwhub.com/movecall/moji2)、[ESP32-S3 游戏掌机](https://oshwhub.com/chaeng/project_jofcnupz)、[EDA-Pager](https://oshwhub.com/course-examples/eda-pager)、[立创插件版小智](https://oshwhub.com/li-chuang-kai-fa-ban/ji-yu-li-chuang-kai-yuan-lan-ya-mo-zu-de-xiao-zhi-ai-dui-hua-ji-qi-ren)、[觉之瞳](https://oshwhub.com/flanker-e/jue-zhi-tong-esp32)
 - 参考 skill：`low-power-iot-hardware-design`（MIT）
 - 嘉立创 EDA 桥接：[easyeda-api-skill](https://github.com/easyeda/easyeda-api-skill)

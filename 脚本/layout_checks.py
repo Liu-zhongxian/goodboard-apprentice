@@ -5,6 +5,10 @@ M = 0.0254
 argv = [a for a in sys.argv[1:] if not a.startswith('--')]
 opt = dict(a[2:].split('=', 1) for a in sys.argv[1:] if a.startswith('--') and '=' in a)
 TIER = opt.get('tier', 'high')
+# 按档位的距离阈值（mm）。高密度：SparkBot/实战派；低密度：掌机、寻呼机、插件小智、觉之瞳（2026-12-04 标定）
+#   好板实测 低密度：开关脚↔电感 2.6–4.5；芯片电源脚↔电容 3.4–3.7（掌机 IP5306 VOUT 7.2 是离群）；电感另一端 5.0–5.5；去耦 4.1–4.4
+TIER_TH = {'high': dict(sw_gap=2.5, cap_gap=2.0, lend=4.0, decap=2.5),
+           'low':  dict(sw_gap=5.0, cap_gap=4.0, lend=6.0, decap=5.0)}
 TH = {  # 阈值草案（好板统计 + 踩坑，待更多好板标定）
     'sw_gap': 2.5,        # 开关脚焊盘边 ↔ 电感焊盘边（mm）
     'cap_gap': 2.0,       # 开关芯片每个电源脚 ↔ 最近的对地电容焊盘边（mm）
@@ -15,6 +19,7 @@ TH = {  # 阈值草案（好板统计 + 踩坑，待更多好板标定）
     'sw_victim': 5.0,     # 开关节点 ↔ 晶振、模拟信号、天线（好板 5.9–8.6 mm）
     'decap': 2.5,         # 芯片电源脚 ↔ 最近对地电容焊盘边（mm），SparkBot 编解码器 1.4–2.5
 }
+TH.update(TIER_TH.get(TIER, TIER_TH['high']))
 r = json.load(open(argv[0]))['result']
 remap = json.load(open(opt['remap'])) if 'remap' in opt else {}
 PWR = ('GND', '3V3', 'VDD', 'VBAT', '5V', 'VBUS', '2V8', '1V5', '1V2', 'VCC', 'VIN', 'VOUT', 'VSYS', 'AVDD', 'DVDD')
@@ -88,8 +93,8 @@ for u, L, swnet, _ in sw_rows:
         caps = [q for q in netp[lp['net']] if iscap(q['ref']) and any(isgnd(o['net']) for o in pads[q['ref']] if o is not q)]
         if not caps: continue
         g = min(gap(lp, c) for c in caps); best = min(caps, key=lambda c: gap(lp, c))
-        lvl = 'P0' if g > 2*TH['cap_gap']*2 else ('P1' if g > TH['cap_gap']*2 else 'OK')
-        report('R1-7', lvl, f"{L}.{lp['net']}", f"电感另一端 {lp['net']} 最近的对地电容 {best['ref']} {g:.1f} mm（≤ {TH['cap_gap']*2}）", round(g, 2))
+        lvl = 'P0' if g > 2*TH['lend'] else ('P1' if g > TH['lend'] else 'OK')
+        report('R1-7', lvl, f"{L}.{lp['net']}", f"电感另一端 {lp['net']} 最近的对地电容 {best['ref']} {g:.1f} mm（≤ {TH['lend']}）", round(g, 2))
 
 # ---------------- 找"一排细间距焊盘" ----------------
 def rows_of(ref):
@@ -202,7 +207,7 @@ if dnets:
         if not n or isgnd(n) or n in dnets: continue
         for a, b in mst(n):
             if any(xing(a, b, c, d) for c, d in de): cross[n] += 1
-    lvl = 'INFO' if TIER == 'high' or len(cross) <= 3 else 'P1'
+    lvl = 'INFO'   # 只列出、提前告诉用户：低密度好板底层本来就当第二走线层，跨过去很常见
     report('R1-9', lvl, '/'.join(dnets), f"必须跨过差分线的网络 {len(cross)} 个" + (f"：{', '.join(sorted(cross))}" if cross else '') + ("；低密度档每个都要一段底层跳线" if TIER == 'low' and cross else ''), len(cross))
 
 # ---------------- R1-8 分区：天线净空；开关节点远离晶振、模拟信号、天线 ----------------

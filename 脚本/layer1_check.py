@@ -15,15 +15,21 @@ run(S/'coarse_route.py', src, out/'coarse', f'--tier={tier}', '--iters=8', *extr
 run(S/'coarse_route.py', src, out/'seq', f'--tier={tier}', '--seq', '--iters=1', *extra)
 run(S/'layout_checks.py', src, f'--tier={tier}', f'--json={out/"checks.json"}', *extra)
 cx, co, sq, ck = (json.load(open(out/f)) for f in ('cross.json', 'coarse.json', 'seq.json', 'checks.json'))
+# 网格 ≈ 线距，脚距和网格一样大的连接器会出假失败：布不通的线用半格网格复核，两次都布不通才算
+if co['fails']:
+    run(S/'coarse_route.py', src, out/'fine', f'--tier={tier}', f"--grid={co['grid']/2}", '--iters=4', *extra)
+    fine = set(json.load(open(out/'fine.json'))['fails'])
+    co['fake'] = [f for f in co['fails'] if f not in fine]
+    co['fails'] = [f for f in co['fails'] if f in fine]
 
 rows = []  # (规则, 结论, 说明)
 TWO = int(opt.get('layers', 2)) <= 2
 bad = [p for p in cx['pairs'] if p['links'] >= 10 and p['ratio'] > (0.10 if TWO else 0.2)]
 rows.append(('R1-1 引脚顺序交叉', 'P1' if bad else 'OK', '；'.join(f"{p['a']}↔{p['b']} {p['cross']}/{p['links']}根 {p['ratio']:.0%}" for p in bad) or f"同一器件对内交叉 {cx['same']} 处，均在阈值内"))
 big = [h for h in co['overflow'] if h['cells'] >= 3]
-rows.append(('R1-2 通道容量', 'P1' if big or co['fails'] else 'OK', f"布不通 {len(co['fails'])}，成团拥堵 {len(big)} 处" + (''.join(f"；({h['x']},{h['y']}) {','.join(h['nets'][:4])}" for h in big[:3]))))
+rows.append(('R1-2 通道容量', 'P1' if big or co['fails'] else 'OK', f"布不通 {len(co['fails'])}" + (f"（{'；'.join(co['fails'][:3])}）" if co['fails'] else '') + (f"，另有 {len(co['fake'])} 条是网格太粗的假失败，细网格复核能通" if co.get('fake') else '') + f"，成团拥堵 {len(big)} 处" + (''.join(f"；({h['x']},{h['y']}) {','.join(h['nets'][:4])}" for h in big[:3]))))
 vh = sq.get('via_heavy', [])
-rows.append(('R1-4 器件被圈住', 'P1' if vh else 'OK', '；'.join(f"{c[1]} {c[2]}→{c[3]} 要打 {c[0]} 孔" for c in vh[:5]) or '没有要多次打孔才连得上的线'))
+rows.append(('R1-4 器件被圈住', 'P1' if vh else 'OK', '；'.join(f"{c[1]} 整网要打 {c[0]} 孔" for c in vh[:5]) or '没有要多次打孔才连得上的信号线'))
 by = collections.defaultdict(list)
 for f in ck: by[f['rule']].append(f)
 names = {'R1-3': 'R1-3 扇出预留', 'R1-5': 'R1-5 扇出顺序', 'R1-6': 'R1-6 去耦就近', 'R1-7': 'R1-7 开关回路', 'R1-8': 'R1-8 分区', 'R1-9': 'R1-9 差分线切板'}

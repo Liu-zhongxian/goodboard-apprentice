@@ -8,3 +8,8 @@ __pycache__/
 # 由第三方板子数据算出来的结果
 粗布结果/第1层-sparkbot/
 粗布结果/第1层-shizhanpai/
+好板数据/moji2.json
+好板数据/zhangji-s3.json
+好板数据/eda-pager.json
+好板数据/xiaozhi-chajian-*.json
+好板数据/juezhitong-*.json
