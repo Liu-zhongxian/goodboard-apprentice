@@ -29,15 +29,15 @@ for f in ck: by[f['rule']].append(f)
 names = {'R1-3': 'R1-3 扇出预留', 'R1-5': 'R1-5 扇出顺序', 'R1-6': 'R1-6 去耦就近', 'R1-7': 'R1-7 开关回路', 'R1-8': 'R1-8 分区', 'R1-9': 'R1-9 差分线切板'}
 for k, nm in names.items():
     fs = by.get(k, [])
-    lv = 'P0' if any(f['level'] == 'P0' for f in fs) else 'P1' if any(f['level'] == 'P1' for f in fs) else 'INFO' if any(f['level'] == 'INFO' for f in fs) else 'OK'
-    msg = '；'.join(f"{f['where']} {f['msg']}" for f in fs if f['level'] in ('P0', 'P1', 'INFO'))[:300] or (f"{len(fs)} 项通过" if fs else '不适用')
+    lv = next((l for l in ('P0', 'P1', 'P2', 'INFO') if any(f['level'] == l for f in fs)), 'OK')
+    msg = '；'.join(f"[{f['level']}] {f['where']} {f['msg']}" for f in sorted(fs, key=lambda f: f['level']) if f['level'] in ('P0', 'P1', 'P2', 'INFO'))[:400] or (f"{len(fs)} 项通过" if fs else '不适用')
     rows.append((nm, lv, msg))
 rows.sort(key=lambda r: r[0])
-icon = {'P0': '❌', 'P1': '⚠️', 'INFO': 'ℹ️', 'OK': '✅'}
+icon = {'P0': '❌', 'P1': '⚠️', 'P2': '💡', 'INFO': 'ℹ️', 'OK': '✅'}
 md = [f"# 第 1 层检查报告：{pathlib.Path(src).name}（{tier} 档）", '', '| 规则 | 结论 | 说明 |', '|---|---|---|']
 md += [f"| {a} | {icon[b]} {b} | {c} |" for a, b, c in rows]
 n0 = sum(b == 'P0' for _, b, _ in rows); n1 = sum(b == 'P1' for _, b, _ in rows)
-verdict = '❌ 要改布局（有 P0）' if n0 else ('⚠️ 建议改布局，或由用户确认后保留' if n1 else '✅ 可以进入布线')
+verdict = '❌ 要改布局（有 P0）' if n0 else ('⚠️ 建议改布局，或由用户确认后保留' if n1 else '✅ 可以进入布线')   # P2 是下一版的优化项，不影响结论
 md += ['', f"**结论：{verdict}**（P0 {n0} 项，P1 {n1} 项）", '', f"粗布图：`{out/'coarse.png'}`；按顺序粗布图：`{out/'seq.png'}`"]
 (out/'report.md').write_text('\n'.join(md))
 print('\n'.join(md))

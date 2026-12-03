@@ -72,6 +72,14 @@ for u, L, swnet, _ in sw_rows:
         if not ispwr(net) and not any(k in net.upper() for k in ('IN', 'OUT', 'BAT', 'SYS', 'BUS')): continue
         g = min(gap(p, c) for p in pads[u] if p['net'] == net for c in caps)
         best = min(caps, key=lambda c: min(gap(p, c) for p in pads[u] if p['net'] == net))
+        # 检测脚：网络上只有 芯片脚 + 对地电容 + 一个串联电阻（另一端接电源），没有电感和别的芯片 → RC 滤波的电压检测，不走大电流
+        on = {q['ref'] for q in netp[net]} - {u}
+        res = [rf for rf in on if rf.startswith('R') and len(pads[rf]) == 2 and any(ispwr(o['net']) and o['net'] != net for o in pads[rf])]
+        sense = len(res) == 1 and all(iscap(rf) or rf in res for rf in on)
+        if sense:   # 例：IP5306 BAT 脚 = VBAT→R→BAT 脚→C→地（手册典型应用），距离不是硬要求
+            lvl = 'P2' if g > TH['cap_gap'] else 'OK'
+            report('R1-7', lvl, f"{u}.{net}", f"检测脚 {net}（经 {res[0]} 的 RC 滤波）最近的对地电容 {best['ref']} {g:.1f} mm；不走大电流，建议下一版靠近（≤ {TH['cap_gap']}）", round(g, 2))
+            continue
         lvl = 'P0' if g > 2*TH['cap_gap'] else ('P1' if g > TH['cap_gap'] else 'OK')
         report('R1-7', lvl, f"{u}.{net}", f"电源脚 {net} 最近的对地电容 {best['ref']} {g:.1f} mm（≤ {TH['cap_gap']}）", round(g, 2))
     # 电感另一端（降压的输出 / 升压的输入）也要有电容就近
@@ -266,10 +274,10 @@ if codec:
     report('R1-8', 'INFO', '模拟音频', f"有模拟音频芯片 {', '.join(codec)}：请用户在 ① 完整地 + 分区 / ② AGND 区 + 0Ω 单点 中选；本板{'已有' if has_agnd else '没有'}单独的模拟地网络", None)
 
 # ---------------- 输出 ----------------
-order = {'P0': 0, 'P1': 1, 'INFO': 2, 'OK': 3}
+order = {'P0': 0, 'P1': 1, 'P2': 2, 'INFO': 3, 'OK': 4}
 findings.sort(key=lambda f: (f['rule'], order[f['level']]))
 cnt = collections.Counter((f['rule'], f['level']) for f in findings)
-print(f"布局检查（{TIER} 档）：" + "，".join(f"{rl} P0 {cnt[(rl,'P0')]} / P1 {cnt[(rl,'P1')]} / 通过 {cnt[(rl,'OK')]}" for rl in ('R1-7', 'R1-6', 'R1-3', 'R1-5', 'R1-8', 'R1-9')))
+print(f"布局检查（{TIER} 档）：" + "，".join(f"{rl} P0 {cnt[(rl,'P0')]} / P1 {cnt[(rl,'P1')]} / P2 {cnt[(rl,'P2')]} / 通过 {cnt[(rl,'OK')]}" for rl in ('R1-7', 'R1-6', 'R1-3', 'R1-5', 'R1-8', 'R1-9')))
 for f in findings:
     if f['level'] != 'OK' or '--all' in sys.argv: print(f"  [{f['level']}] {f['rule']} {f['where']}：{f['msg']}")
 if 'json' in opt: json.dump(findings, open(opt['json'], 'w'), ensure_ascii=False, indent=1)
