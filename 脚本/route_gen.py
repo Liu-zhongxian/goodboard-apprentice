@@ -82,13 +82,22 @@ for p in sorted(r['pads'], key=lambda p: p[0] not in cid):
     net = p[2] or ''
     if ref in remap and p[1] in remap[ref]: net = remap[ref][p[1]]
     sh = p[7] if isinstance(p[7], list) else ['RECT', 20, 20]
+    px, py = p[4]*M, p[5]*M
+    if sh and sh[0] == 'POLYGON':     # 多边形焊盘（QFN 散热焊盘等）：按外接矩形算（偏保守），坐标是绝对 mil
+        q = seg_poly(sh[1]) if isinstance(sh[1], list) else []
+        if len(q) >= 3:
+            xs, ys = [a for a, _ in q], [b for _, b in q]
+            px, py = (min(xs)+max(xs))/2, (min(ys)+max(ys))/2
+            pads.append(dict(ref=ref, num=p[1], net=net, x=px, y=py, w=max(xs)-min(xs), h=max(ys)-min(ys), lays=(0, 1) if p[3] == 12 else ((0,) if p[3] == 1 else (1,))))
+            continue
     w, h = (sh[1]*M, sh[2]*M) if len(sh) >= 3 else (0.5, 0.5)
     rot = (p[6] or 0) % 180
     if abs(rot-90) < 1: w, h = h, w
     elif min(rot, 180-rot) > 1:
         a = math.radians(rot); w, h = abs(w*math.cos(a))+abs(h*math.sin(a)), abs(w*math.sin(a))+abs(h*math.cos(a))
     lays = (0, 1) if p[3] == 12 else ((0,) if p[3] == 1 else (1,))
-    pads.append(dict(ref=ref, num=p[1], net=net, x=p[4]*M, y=p[5]*M, w=w, h=h, lays=lays))
+    hole = p[8][1]*M if isinstance(p[8], list) and len(p[8]) > 1 and isinstance(p[8][1], (int, float)) else 0
+    pads.append(dict(ref=ref, num=p[1], net=net, x=px, y=py, w=w, h=h, lays=lays, hole=hole))
 nets = sorted({p['net'] for p in pads if p['net']})
 nid = {n: i for i, n in enumerate(nets)}
 def ncls(name):
@@ -104,8 +113,10 @@ def width(name):
 
 # ---------- 铜对象：焊盘 / 线段 / 过孔 ----------
 objs = []   # dict(k, net(-2=无网络), lays, 几何, lock)
+HOLE_CL = float(opt.get('hole_clear', 0.32))   # 孔到线（嘉立创规则约 0.3 mm），带孔焊盘按"孔边到线 ≥ 0.3"补间距
 for p in pads:
-    objs.append(dict(k='pad', net=nid.get(p['net'], -2), lays=p['lays'], cx=p['x'], cy=p['y'], hw=p['w']/2, hh=p['h']/2, lock=True, pad=p))
+    xc = max(0.0, HOLE_CL-(min(p['w'], p['h'])-p.get('hole', 0))/2-CL) if p.get('hole') else 0.0
+    objs.append(dict(k='pad', net=nid.get(p['net'], -2), lays=p['lays'], cx=p['x'], cy=p['y'], hw=p['w']/2, hh=p['h']/2, lock=True, pad=p, xc=xc))
 if '--keep' in sys.argv:
     for l in r['lines']:
         if l[0] in (1, 2):
@@ -125,6 +136,7 @@ INSV = shapely.contains_xy(area.buffer(-RV+P['edge']*0), XX, YY)
 
 def stamp(o, infl):
     """返回 (j0, j1, i0, i1, mask)：网格中心到该铜对象的距离 < infl 的格"""
+    infl += o.get('xc', 0.0)
     if o['k'] == 'seg':
         (ax, ay), (bx, by) = o['a'], o['b']; R = o['hw']+infl
         lo_x, hi_x, lo_y, hi_y = min(ax, bx)-R, max(ax, bx)+R, min(ay, by)-R, max(ay, by)+R
@@ -166,6 +178,12 @@ for c in r['comps']:
         keepouts.append(('天线净空', (0, 1), g))
     elif re.match(r'Y\d', c['ref']) or (re.match(r'L\d', c['ref']) and (bb[2]-bb[0])*(bb[3]-bb[1]) > 9):
         keepouts.append((f"{c['ref']} 下方", (1,), box(*bb).buffer(0.3)))
+for rg in r.get('regions', []) or []:
+    poly = rg.get('ComplexPolygon') or {}
+    q = seg_poly(poly['polygon'] if isinstance(poly, dict) else poly)
+    if len(q) < 3: continue
+    lays = {1: (0,), 2: (1,)}.get(rg.get('Layer'), (0, 1))
+    keepouts.append((f"禁布区 {rg.get('RegionName') or ''}".strip(), lays, Polygon(q).buffer(0).buffer(CL)))
 for _, lays, g in keepouts:
     m = shapely.contains_xy(g, XX, YY)
     for L in lays: KEEP[L] |= m
@@ -193,7 +211,7 @@ def obstacles(n, hw, hw_neck, rip_mode):
             if o['k'] != 'pad': continue
             sm = 2*min(o['hw'], o['hh']) < 2*hw-1e-6
             if sm: put(nz, o, 1.0)
-            st = stamp(o, 0.0)
+            st = stamp(o, 1e-3)              # 焊盘自身（阈值不能是 0：stamp 用的是严格小于）
             if st:
                 j0, j1, i0, i1, m = st
                 ax_ = 3 if abs(o['hw']-o['hh']) < 0.05 else (1 if o['hw'] > o['hh'] else 2)
@@ -387,7 +405,7 @@ def drc(new, pool):
             gb = shp(b); bx0_, by0_, bx1_, by1_ = gb.bounds
             if bx0_ > ax1+CL or bx1_ < ax0-CL or by0_ > ay1+CL or by1_ < ay0-CL: continue
             dd = ga.distance(gb)
-            if dd < CL-0.005: bad.append((a, b, dd))
+            if dd < CL+a.get('xc', 0)+b.get('xc', 0)-0.005: bad.append((a, b, dd))
     return bad
 
 # ---------- 主循环 ----------
@@ -590,8 +608,9 @@ js = ["const want=%s;" % json.dumps(r['doc'].get('uuid')),
       "const nLines=(await eda.pcb_PrimitiveLine.getAll()).length, nVias=(await eda.pcb_PrimitiveVia.getAll()).length;",
       "if(nLines!==%d||nVias!==%d) return {ok:false,why:'板上的线/孔和导出时不一致，先重新导出',nLines,nVias};" % (len(r['lines']), len(r['vias'])),
       "const S=%s, V=%s; let ns=0, nv=0;" % (json.dumps(res['segments']), json.dumps(res['via_list'])),
-      "for(const s of S){ if(await eda.pcb_PrimitiveLine.create(s[1],s[0],s[2],s[3],s[4],s[5],s[6],false)) ns++; }",
+      "// 先打孔再画线：后放的过孔不会把已有的线连进来（2026-12-04 实测，飞线长度 0 却连不上）",
       "for(const v of V){ if(await eda.pcb_PrimitiveVia.create(v[0],v[1],v[2],v[4],v[3])) nv++; }",
+      "for(const s of S){ if(await eda.pcb_PrimitiveLine.create(s[1],s[0],s[2],s[3],s[4],s[5],s[6],false)) ns++; }",
       "return {ok:true,lines:ns,vias:nv};"]
 open(OUT+'-写入.js', 'w').write('\n'.join(js))
 if '--write' in sys.argv:

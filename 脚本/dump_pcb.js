@@ -19,4 +19,5 @@ r.pours=(await eda.pcb_PrimitivePour.getAll()).map(o=>[o.getState_Layer(),o.getS
 r.fills=(await eda.pcb_PrimitiveFill.getAll()).map(o=>{const q={};for(const k of ['Layer','Net','ComplexPolygon','FillMode'])try{q[k]=J(o['getState_'+k]())}catch(e){};return q;});
 try{ r.poured=(await eda.pcb_PrimitivePoured.getAll()).map(o=>{const q={};for(const k of ['Layer','Net','PourFills'])try{q[k]=o['getState_'+k]()}catch(e){};return q;}); }catch(e){r.pouredErr=String(e)}
 try{ r.netclasses=await eda.pcb_Drc.getAllNetClasses(); }catch(e){}
+try{ r.regions=(await eda.pcb_PrimitiveRegion.getAll()).map(o=>{const q={};for(const k of ['Layer','RuleType','RegionName','ComplexPolygon'])try{q[k]=J(o['getState_'+k]())}catch(e){};return q;}); }catch(e){}
 return r;
