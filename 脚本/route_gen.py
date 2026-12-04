@@ -202,7 +202,7 @@ def obstacles(n, hw, hw_neck, rip_mode):
     pax = [np.zeros((NY, NX), np.uint8) for _ in range(2)]
     soft = [np.full((NY, NX), -1, np.int32) for _ in range(2)] if rip_mode else None
     neck = hw_neck < hw-1e-9
-    vb_l = Z()
+    vb_l = Z(); corrs = []
     def put(arr, o, infl):
         st = stamp(o, infl)
         if st:
@@ -220,10 +220,11 @@ def obstacles(n, hw, hw_neck, rip_mode):
                 for L in o['lays']: pax[L][j0:j1, i0:i1][m] = ax_
                 vb[j0:j1, i0:i1] |= m        # 不在焊盘上打孔
             for horiz in ((True,) if o['hw'] > o['hh']+0.05 else (False,) if o['hh'] > o['hw']+0.05 else (True, False)):
-                if horiz: ii = np.nonzero(abs(XS-o['cx']) <= o['hw']+0.6)[0]; jj = np.nonzero(abs(YS-o['cy']) <= tol+1e-9)[0]
-                else: ii = np.nonzero(abs(XS-o['cx']) <= tol+1e-9)[0]; jj = np.nonzero(abs(YS-o['cy']) <= o['hh']+0.6)[0]
+                if horiz: ii = np.nonzero(abs(XS-o['cx']) <= o['hw']+0.6)[0]; jj = np.nonzero(abs(YS-o['cy']) <= tol+1e-4)[0]
+                else: ii = np.nonzero(abs(XS-o['cx']) <= tol+1e-4)[0]; jj = np.nonzero(abs(YS-o['cy']) <= o['hh']+0.6)[0]
                 if len(ii) and len(jj):
                     for L in o['lays']: (zN if sm else zF)[L][jj[0]:jj[-1]+1, ii[0]:ii[-1]+1] = True
+                    corrs.append((o, horiz, ii, jj, sm))
             continue
         put(vb_l, o, RV+CL+MG)
         if rip_mode and o['k'] != 'pad' and not o['lock']:
@@ -235,11 +236,58 @@ def obstacles(n, hw, hw_neck, rip_mode):
         ct = -tol if o['k'] == 'pad' else tol+MG
         put(strict, o, hw+CL+MG); put(corrF, o, hw+CL+ct)
         if neck: put(strictN, o, hw_neck+CL+MG); put(corrN, o, hw_neck+CL+ct)
+    # 出线走廊：离焊盘 ≤ 0.2 mm 的一段线会被吸到焊盘中心线上，按中心线上的点精确算间距（不再加半格余量）；
+    # 0.2–0.25 mm 是 45° 错位段，中心线和格中心都要查；再往外线就在格中心上，按严格图。
+    # 0.5 mm 脚距的连接器，相邻脚的出线正好也在中心线上，加余量会把出口堵死（USB-C 的 D−，2026-12-04）。
+    exZ, exB = Z(), Z()
+    for o, horiz, ii, jj, sm in corrs:
+        hwe = hw_neck if (sm and neck) else hw
+        if horiz: e = np.abs(XS[ii]-o['cx'])-o['hw']; px, py = XS[ii], np.full(len(ii), o['cy'])
+        else: e = np.abs(YS[jj]-o['cy'])-o['hh']; px, py = np.full(len(jj), o['cx']), YS[jj]
+        keep_ = e <= 0.25                      # 0.2 mm 处 45° 错位到格中心，错位段（≤ 半格）两头都要查
+        far = ~keep_; jog = (e > 0.2) & keep_
+        for L in o['lays']:
+            sref = strictN[L] if (sm and neck) else strict[L]
+            if horiz:
+                for sel in (far, jog):
+                    cols = ii[sel]
+                    if len(cols): exZ[L][jj[0]:jj[-1]+1, cols] = True; exB[L][jj[0]:jj[-1]+1, cols] |= sref[jj[0]:jj[-1]+1, cols]
+            else:
+                for sel in (far, jog):
+                    rows = jj[sel]
+                    if len(rows): exZ[L][rows, ii[0]:ii[-1]+1] = True; exB[L][rows, ii[0]:ii[-1]+1] |= sref[rows, ii[0]:ii[-1]+1]
+        if not keep_.any(): continue
+        px, py = px[keep_], py[keep_]; R = hwe+CL+1e-3
+        lo_x, hi_x, lo_y, hi_y = px.min()-R-3, px.max()+R+3, py.min()-R-3, py.max()+R+3
+        hit = {L: np.zeros(len(px), bool) for L in o['lays']}
+        for q in objs:
+            if q['net'] == n or not set(q['lays']) & set(o['lays']): continue
+            if q['k'] == 'seg':
+                if max(q['a'][0], q['b'][0]) < lo_x or min(q['a'][0], q['b'][0]) > hi_x or max(q['a'][1], q['b'][1]) < lo_y or min(q['a'][1], q['b'][1]) > hi_y: continue
+                (ax, ay), (bx, by) = q['a'], q['b']; dx, dy = bx-ax, by-ay; L2 = dx*dx+dy*dy or 1e-12
+                t = np.clip(((px-ax)*dx+(py-ay)*dy)/L2, 0, 1); d = np.hypot(px-ax-t*dx, py-ay-t*dy)-q['hw']
+            elif q['k'] == 'pad':
+                if q['cx']+q['hw'] < lo_x or q['cx']-q['hw'] > hi_x or q['cy']+q['hh'] < lo_y or q['cy']-q['hh'] > hi_y: continue
+                d = np.hypot(np.maximum(abs(px-q['cx'])-q['hw'], 0), np.maximum(abs(py-q['cy'])-q['hh'], 0))
+            else:
+                if not (lo_x < q['cx'] < hi_x and lo_y < q['cy'] < hi_y): continue
+                d = np.hypot(px-q['cx'], py-q['cy'])-q['r']
+            d = d-q.get('xc', 0.0)
+            for L in hit:
+                if L in q['lays']: hit[L] |= d < R
+        for L, hm in hit.items():
+            if horiz:
+                cols = ii[keep_]
+                exZ[L][jj[0]:jj[-1]+1, cols] = True; exB[L][jj[0]:jj[-1]+1, cols] |= hm[None, :]
+            else:
+                rows = jj[keep_]
+                exZ[L][rows, ii[0]:ii[-1]+1] = True; exB[L][rows, ii[0]:ii[-1]+1] |= hm[:, None]
     blk, corr = [], []
     for L in (0, 1):
         b = np.where(nz[L], strictN[L], strict[L]) if neck else strict[L]
         b = np.where(zF[L], corrF[L], b)
         b = np.where(zN[L], corrN[L] if neck else corrF[L], b)
+        b = np.where(exZ[L], exB[L], b)
         b = b | KEEP[L] | ~(INS | zF[L] | zN[L] | nz[L])
         blk.append(b.ravel().tobytes()); corr.append((zF[L] | zN[L]).ravel().tobytes())
     v = vb | vb_l[0] | vb_l[1] | KEEP[0] | KEEP[1] | ~INSV
@@ -402,7 +450,10 @@ def drc(new, pool):
     for a in new:
         ga = shp(a); ax0, ay0, ax1, ay1 = ga.bounds
         for b in pool:
-            if b is a or b['net'] == a['net'] and a['net'] >= 0: continue
+            if b is a: continue
+            if a['k'] == 'via' and b['k'] == 'via' and math.hypot(a['cx']-b['cx'], a['cy']-b['cy']) < P['via_h']+0.3-0.005:
+                bad.append((a, b, math.hypot(a['cx']-b['cx'], a['cy']-b['cy'])-P['via_h'])); continue   # 孔到孔，同网络也算
+            if b['net'] == a['net'] and a['net'] >= 0: continue
             if not set(a['lays']) & set(b['lays']): continue
             gb = shp(b); bx0_, by0_, bx1_, by1_ = gb.bounds
             if bx0_ > ax1+CL or bx1_ < ax0-CL or by0_ > ay1+CL or by1_ < ay0-CL: continue
@@ -521,12 +572,44 @@ for pi in range(PASSES):
 objs[:] = best[1]; fails = best[2]
 
 # ---------- 地孔：每个贴片地焊盘就近打一个地过孔（框架"地孔紧挨焊盘"；线把焊盘围住时铺铜进不去） ----------
+# ---------- 地铺铜连通：每层铺铜减去别的网络（外扩间距），按地孔 / 通孔地焊盘把两层的块连起来，最大的一团算"主地" ----------
+from shapely.prepared import prep
+POUR_CL = float(opt.get('pour_clear', 0.25))
+def gnd_main():
+    regs = []                                    # (层, 多边形)
+    for L in (0, 1):
+        pp = [Polygon(seg_poly(q[2]['polygon'] if isinstance(q[2], dict) else q[2])).buffer(0) for q in r['pours']
+              if str(q[0]) == str(L+1) and (q[1] or '') in SKIP]
+        pp = [g for g in pp if g.area > 0]
+        if not pp: continue
+        other = unary_union([shp(o).buffer(POUR_CL+o.get('xc', 0)) for o in objs if L in o['lays'] and (o['net'] < 0 or nets[o['net']] not in SKIP)])
+        free = unary_union(pp).intersection(area.buffer(P['edge']-0.2)).difference(other).buffer(-0.1).buffer(0.1)
+        regs += [(L, g) for g in getattr(free, 'geoms', [free]) if g.area > 0.05]
+    par = list(range(len(regs)))
+    def fd(i):
+        while par[i] != i: par[i] = par[par[i]]; i = par[i]
+        return i
+    links = [Point(o['cx'], o['cy']) for o in objs if o['net'] >= 0 and nets[o['net']] in SKIP and (o['k'] == 'via' or o['k'] == 'pad' and len(o['lays']) == 2)]
+    pr = [prep(g) for _, g in regs]
+    for pt in links:
+        hit_ = [k for k in range(len(regs)) if pr[k].contains(pt)]
+        for k in hit_[1:]: par[fd(k)] = fd(hit_[0])
+    tot = collections.Counter()
+    for k, (_, g) in enumerate(regs): tot[fd(k)] += g.area
+    if not tot: return None
+    root = tot.most_common(1)[0][0]
+    return [prep(unary_union([g for k, (L_, g) in enumerate(regs) if L_ == L and fd(k) == root] or [Polygon()])) for L in (0, 1)]
+MAIN = gnd_main() if '--no-gnd-vias' not in sys.argv else None
+def in_main(L, x, y): return MAIN is None or MAIN[L].contains(Point(x, y))
+HH_MIN = 0.3                                     # 孔到孔（嘉立创 11.8 mil），同网络也算
+def via_ok(x, y): return all(math.hypot(o['cx']-x, o['cy']-y) >= P['via_h']+HH_MIN+0.02 for o in objs if o['k'] == 'via')
+
 gnd_added = 0; gnd_fail = []
 if '--no-gnd-vias' not in sys.argv:
     for p in pads:
         if p['net'] not in SKIP or p['net'] not in nid or len(p['lays']) != 1 or not p['ref']: continue
         n = nid[p['net']]; L = p['lays'][0]
-        if any(o['k'] == 'via' and o['net'] == n and math.hypot(o['cx']-p['x'], o['cy']-p['y']) < 1.5 for o in objs): continue
+        # 不共用附近的地孔：EDA 实测附近有地孔不等于连上了（C10.2 被线围住，2026-12-04）
         w = max(P['sig_w'], min(0.5, min(p['w'], p['h'])))
         blk, vb = obstacles(n, w/2, w/2, False)[:2]
         src = [c for c in next((cs for pp, cs in padcells.get(n, []) if pp is p), set()) if c // N == L] or \
@@ -536,7 +619,7 @@ if '--no-gnd-vias' not in sys.argv:
             dcur, c = heapq.heappop(pq)
             if dcur > dist.get(c, 1e9): continue
             cc = c % N
-            if not vb[cc] and not blk[1-L][cc] and dcur > 0: hit = c; break
+            if not vb[cc] and not blk[1-L][cc] and dcur > 0 and in_main(1-L, XS[cc % NX], YS[cc // NX]) and via_ok(XS[cc % NX], YS[cc // NX]): hit = c; break
             if dcur > 2.5: continue
             i, j = cc % NX, cc // NX
             for di, dj in DIRS:
@@ -555,7 +638,67 @@ if '--no-gnd-vias' not in sys.argv:
         if drc(sg+vs, objs): gnd_fail.append(f"{p['ref']}.{p['num']}"); continue
         objs.extend(sg+vs); gnd_added += 1
     print(f"地孔：新增 {gnd_added} 个，打不下 {len(gnd_fail)} 个 {gnd_fail[:10]}")
+# 布完再算一次主地，列出没连上主地的地焊盘（EDA 的 Connection Error 应该和这里对得上）
+gnd_iso = []
+M2 = gnd_main() if MAIN is not None else None
+if M2:
+    for p in pads:
+        if p['net'] not in SKIP or not p['ref']: continue
+        g_ = box(p['x']-p['w']/2, p['y']-p['h']/2, p['x']+p['w']/2, p['y']+p['h']/2)
+        if not any(M2[L].intersects(g_) for L in p['lays']): gnd_iso.append(f"{p['ref']}.{p['num']}")
+    print(f"没连上主地的地焊盘：{gnd_iso}")
 print(f"取第 {best[3]} 遍（布不通 {best[0]}）")
+
+# ---------- 布不通诊断：别的铜和禁布区都当"能穿但很贵"，找穿过最少的那条路，列出它穿过了谁 ----------
+def diagnose(n, a, b):
+    w = width(nets[n]); hw = w/2
+    lab = [np.full((NY, NX), -1, np.int32) for _ in range(2)]; LAB = []
+    def mark(arr_or_mask, L, idx, sl=None):
+        if sl is None: lab[L][arr_or_mask] = idx
+        else: j0, j1, i0, i1, m = sl; lab[L][j0:j1, i0:i1][m] = idx
+    for o in objs:
+        if o['net'] == n: continue
+        st = stamp(o, hw+CL+MG)
+        if not st: continue
+        if o['k'] == 'pad': LAB.append(('器件', o['pad']['ref'] or '?', f"{o['pad']['ref']}.{o['pad']['num']}"))
+        else:
+            pw = o['net'] >= 0 and ncls(nets[o['net']]) == 1
+            LAB.append(('网络', nets[o['net']] if o['net'] >= 0 else '无网络', ('电源' if pw else '') + ('孔' if o['k'] == 'via' else '线')))
+        for L in o['lays']: mark(None, L, len(LAB)-1, st)
+    for nm, lays, g in keepouts:
+        LAB.append(('禁布区', nm, nm)); m = shapely.contains_xy(g, XX, YY)
+        for L in lays: mark(m, L, len(LAB)-1)
+    hard = [(~INS).ravel().tobytes()] * 2
+    _, _, corr, pax, _, _ = obstacles(n, hw, hw, False)
+    src = next(c for p, c in padcells[n] if p is a); dst = next(c for p, c in padcells[n] if p is b)
+    old = P['rip_cost']; P['rip_cost'] = 3.0
+    try: path = astar(src, dst, (hard, (~INSV).ravel().tobytes(), corr, pax, [l.ravel().tolist() for l in lab]), (0, 1), True, (0, 0, NX-1, NY-1))
+    finally: P['rip_cost'] = old
+    if not path: return None
+    hit = collections.Counter()
+    for c in path:
+        L, cc = divmod(c, N); k = lab[L].ravel()[cc]
+        if k >= 0: hit[k] += 1
+    by = collections.defaultdict(lambda: [0.0, set()])
+    for k, cnt in hit.items():
+        kind, who, what = LAB[k]; e = by[(kind, who)]; e[0] += cnt*G; e[1].add(what)
+    return sorted(((kind, who, round(ln, 1), sorted(ws)) for (kind, who), (ln, ws) in by.items()), key=lambda t: -t[2])
+
+DIAG = []
+for n, nf in fails.items():
+    for a, b, why in nf:
+        d = diagnose(n, a, b)
+        if d is None: DIAG.append((nets[n], a, b, '连软路线都找不到（多半在板外）', [])); continue
+        comps = [f"{who}（{','.join(ws[:4])}）" for kind, who, _, ws in d if kind == '器件']
+        lines = [f"{who} 的{'/'.join(ws)}" for kind, who, _, ws in d if kind == '网络']
+        keeps = [who for kind, who, _, _ in d if kind == '禁布区']
+        if comps: hint = f"挡路的是器件焊盘 → 回第 1 层挪 {', '.join(c.split('（')[0] for c in comps[:3])} 或改出线方向"
+        elif keeps: hint = "挡路的是禁布区 → 确认禁布区是否必要，或绕开"
+        elif any('电源' in l for l in lines): hint = "挡路的是先布的电源线/孔 → 调整电源走向给它留通道"
+        elif not lines: hint = "软路线什么都没穿过：卡在出线规则（走廊、换层落点）上，不是布局问题，要查生成器"
+        else: hint = "只被别的信号线挡住 → 换布线顺序或拆线重布可能就通"
+        DIAG.append((nets[n], a, b, hint, comps + lines + keeps))
+        print(f"  诊断 {nets[n]} {a['ref']}.{a['num']}→{b['ref']}.{b['num']}：{'；'.join((comps+lines+keeps)[:6])} → {hint}")
 
 # ---------- 结果 ----------
 NEW = [o for o in objs if o['k'] != 'pad' and not o.get('old')]
@@ -584,13 +727,18 @@ res = dict(tier=TIER, grid=G, rules=P, nets=len(todo), conns=nconn,
            via_list=[[nets[o['net']], round(o['cx']/M, 3), round(o['cy']/M, 3), round(P['via_d']/M, 3), round(P['via_h']/M, 3)] for o in VIA])
 # 提示：要人看的地方（和第 1 层同一套等级）
 notes = []
-for f in res['fails']: notes.append(('P0', '布不通', f))
+for net_, a_, b_, hint_, who_ in DIAG:
+    notes.append(('P0', '布不通', f"{net_}: {a_['ref']}.{a_['num']} → {b_['ref']}.{b_['num']}；挡路：{'、'.join(who_[:6]) or '—'}；{hint_}"))
+res['diagnose'] = [dict(net=net_, a=f"{a_['ref']}.{a_['num']}", b=f"{b_['ref']}.{b_['num']}", blockers=who_, hint=hint_) for net_, a_, b_, hint_, who_ in DIAG]
 for k, v in vpn.items():
     if ncls(k) == 2 and k not in SKIP and v > 5: notes.append(('P1', '打孔多', f"{k} 打了 {v} 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）"))
     if ncls(k) == 0 and v: notes.append(('P1', '差分换层', f"{k} 单层布不通，换了 {v} 次层"))
 for f in res['drc']: notes.append(('P0', '间距', f))
-for f in gnd_fail: notes.append(('P1', '地孔', f"{f} 附近 2.5 mm 内打不下地孔，靠铺铜连地，要看铺铜是否连上"))
-res['notes'] = notes
+for f in gnd_fail:
+    if f not in gnd_iso: notes.append(('P2', '地孔', f"{f} 附近打不下地孔，按铺铜估算已连上主地"))
+for f in gnd_iso: notes.append(('P0', '地孤岛', f"{f} 没连上主地（被线围住，附近也打不下能连到主地的地孔）"))
+res['gnd_isolated'] = gnd_iso
+notes.sort(key=lambda t: t[0]); res['notes'] = notes
 # 和板上原有走线比（复现考试）
 if r['lines']:
     rl = [sum(math.hypot(l[4]-l[2], l[5]-l[3])*M for l in r['lines'] if l[0] == L) for L in (1, 2)]
