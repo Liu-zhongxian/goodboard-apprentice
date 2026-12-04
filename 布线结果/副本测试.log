@@ -1,3 +1,4 @@
+细脚距地脚先打地孔 4 个
 第 1 遍
   USB_DP           差分  ✔
   USB_DN           差分  ✔
@@ -22,7 +23,7 @@
   CAM_D0           信号  ✔
   CAM_D5           信号  ✔
   CAM_D6           信号  ✔
-  CAM_D3           信号  ✘ U1.25→J10.20 找不到路
+  CAM_D3           信号  ✔
   CAM_XCLK         信号  ✔
   CAM_HREF         信号  ✔
   CAM_D7           信号  ✘ U1.18→J10.12 找不到路
@@ -31,7 +32,7 @@
   TPS_EN           信号  ✘ SW4.2→U4.12 找不到路
   CAM_RST          信号  ✔
   CAM_D1           信号  ✔
-  CAM_D2           信号  ✔
+  CAM_D2           信号  ✘ U1.32→J10.22 找不到路
   CAM_PWDN         信号  ✔
   IR_R             信号  ✔
   TOUCH            信号  ✔
@@ -47,12 +48,14 @@
   IO41             信号  ✔
   ESP_EN           信号  ✔
   AMP_LRC          信号  ✔
-  I2C_SCL          信号  ✘ R4.2→J10.5 找不到路
-  I2C_SDA          信号  ✘ R5.2→J10.3 找不到路
-  CAM_XCLK         信号  ✔
+  I2C_SCL          信号  ✔
+  I2C_SDA          信号  ✔
 第 2 遍
   USB_DP           差分  ✔
   USB_DN           差分  ✔
+  CAM_D7           信号  ✔
+  TPS_EN           信号  ✔
+  CAM_D2           信号  ✔
   IP_SW            电源  ✔
   KEY_SW           电源  ✔
   BAT_ADC          电源  ✔
@@ -63,87 +66,25 @@
   +5V              电源  ✔
   VBAT             电源  ✔
   +3V3             电源  ✔
+  IP_SNB           信号  ✔
+  CC2              信号  ✔
+  TPS_L1           信号  ✔
+  TPS_L2           信号  ✔
+  ESP_BOOT         信号  ✔
+  CC1              信号  ✔
+  CAM_D4           信号  ✔
+  CAM_PCLK         信号  ✔
+  CAM_D0           信号  ✔
+  CAM_D5           信号  ✔
+  CAM_D6           信号  ✔
   CAM_D3           信号  ✔
-  CAM_D7           信号  ✘ U1.18→J10.12 找不到路
-  TPS_EN           信号  ✘ SW4.2→U4.12 找不到路
-  I2C_SCL          信号  ✔
-  I2C_SDA          信号  ✔
-  IP_SNB           信号  ✔
-  CC2              信号  ✔
-  TPS_L1           信号  ✔
-  TPS_L2           信号  ✔
-  ESP_BOOT         信号  ✔
-  CC1              信号  ✔
-  CAM_D4           信号  ✔
-  CAM_PCLK         信号  ✔
-  CAM_D0           信号  ✔
-  CAM_D5           信号  ✔
-  CAM_D6           信号  ✔
   CAM_XCLK         信号  ✔
   CAM_HREF         信号  ✔
   CAM_VSYNC        信号  ✔
   PWR_KEY          信号  ✔
   CAM_RST          信号  ✔
   CAM_D1           信号  ✔
-  CAM_D2           信号  ✔
   CAM_PWDN         信号  ✔
-  IR_R             信号  ✔
-  TOUCH            信号  ✔
-  IR_L             信号  ✔
-  AMP_DIN          信号  ✔
-  MIC_WS           信号  ✔
-  SERVO_PAN        信号  ✔
-  SERVO_TILT       信号  ✔
-  MIC_SCK          信号  ✔
-  AMP_BCLK         信号  ✔
-  IO40             信号  ✔
-  MIC_SD           信号  ✔
-  IO41             信号  ✔
-  ESP_EN           信号  ✔
-  AMP_LRC          信号  ✔
-  CAM_D4           信号  ✔
-  CAM_HREF         信号  ✔
-  I2C_SCL          信号  ✔
-  CAM_PCLK         信号  ✔
-  CAM_PWDN         信号  ✔
-  CAM_D5           信号  ✔
-  CAM_HREF         信号  ✔
-  CAM_PWDN         信号  ✘ R6.1→J10.8 找不到路
-第 3 遍
-  USB_DP           差分  ✔
-  USB_DN           差分  ✔
-  IP_SW            电源  ✔
-  KEY_SW           电源  ✔
-  BAT_ADC          电源  ✔
-  IP_BATS          电源  ✔
-  CAM_1V2          电源  ✔
-  CAM_2V8          电源  ✔
-  VBUS             电源  ✔
-  +5V              电源  ✔
-  VBAT             电源  ✔
-  +3V3             电源  ✔
-  CAM_D7           信号  ✘ U1.18→J10.12 找不到路
-  TPS_EN           信号  ✘ SW4.2→U4.12 找不到路
-  CAM_PWDN         信号  ✔
-  IP_SNB           信号  ✔
-  CC2              信号  ✔
-  TPS_L1           信号  ✔
-  TPS_L2           信号  ✔
-  ESP_BOOT         信号  ✔
-  CC1              信号  ✔
-  CAM_D4           信号  ✔
-  CAM_PCLK         信号  ✔
-  CAM_D0           信号  ✔
-  CAM_D5           信号  ✔
-  CAM_D6           信号  ✔
-  CAM_D3           信号  ✘ U1.25→J10.20 找不到路
-  CAM_XCLK         信号  ✔
-  CAM_HREF         信号  ✔
-  CAM_VSYNC        信号  ✔
-  PWR_KEY          信号  ✔
-  CAM_RST          信号  ✔
-  CAM_D1           信号  ✔
-  CAM_D2           信号  ✔
   IR_R             信号  ✔
   TOUCH            信号  ✔
   IR_L             信号  ✔
@@ -160,21 +101,15 @@
   AMP_LRC          信号  ✔
   I2C_SCL          信号  ✔
   I2C_SDA          信号  ✔
-  CAM_PWDN         信号  ✔
-  CAM_XCLK         信号  ✔
-地孔：新增 52 个，打不下 5 个 ['U4.13', 'U4.15', 'J10.15', 'J10.2', 'U3.2']
-没连上主地的地焊盘：['U3.2']
-取第 2 遍（布不通 3）
-  诊断 CAM_D7 U1.18→J10.12：J10（J10.13） → 挡路的是器件焊盘 → 回第 1 层挪 J10 或改出线方向
-  诊断 TPS_EN SW4.2→U4.12：U4（U4.15） → 挡路的是器件焊盘 → 回第 1 层挪 U4 或改出线方向
-  诊断 CAM_PWDN R6.1→J10.8：J10（J10.7） → 挡路的是器件焊盘 → 回第 1 层挪 J10 或改出线方向
+  CAM_D3           信号  ✔
+地孔：新增 52 个，打不下 1 个 ['U3.2']
+孤立地焊盘拉地线：[]；仍没连上主地：[]
+取第 2 遍（布不通 0）
 
-== 布线结果（low 档，网格 0.1 mm，343s）==
-网络 50，连接 120，布不通 3，本地间距问题 0
-线长 顶 783 / 底 770 mm（底层 50%），过孔 87（另有地孔 52），信号网最多 9 孔
-方向：顶层 {'竖': 0.75, '斜': 0.1, '横': 0.15}，底层 {'横': 0.89, '斜': 0.09, '竖': 0.01}
-  布不通: CAM_D7: U1.18 → J10.12 找不到路
-  布不通: TPS_EN: SW4.2 → U4.12 找不到路
-  布不通: CAM_PWDN: R6.1 → J10.8 找不到路
-  P1 打孔多: I2C_SDA 打了 8 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）
-  P1 打孔多: I2C_SCL 打了 9 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）
+== 布线结果（low 档，网格 0.1 mm，119s）==
+网络 50，连接 120，布不通 0，本地间距问题 0
+线长 顶 796 / 底 806 mm（底层 50%），过孔 86（另有地孔 56），信号网最多 7 孔
+方向：顶层 {'竖': 0.73, '斜': 0.13, '横': 0.15}，底层 {'横': 0.85, '斜': 0.11, '竖': 0.04}
+  P1 打孔多: I2C_SCL 打了 7 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）
+  P1 打孔多: I2C_SDA 打了 7 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）
+写入 EDA： {"success":true,"result":{"ok":true,"lines":549,"vias":142},"windowId":"76a15ac5-4c0b-43e3-8319-33ce7696251f"}

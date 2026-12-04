@@ -208,10 +208,12 @@ def obstacles(n, hw, hw_neck, rip_mode):
         if st:
             j0, j1, i0, i1, m = st
             for L in o['lays']: arr[L][j0:j1, i0:i1] |= m
+    sig = ncls(nets[n]) == 2
     for o in objs:
+        if sig and o.get('resv'): continue         # 出线预留只挡先布的电源 / 差分线
         if o['net'] == n:
             if o['k'] != 'pad': continue
-            sm = 2*min(o['hw'], o['hh']) < 2*hw-1e-6
+            sm = 2*min(o['hw'], o['hh']) < 2*hw-1e-6 or (2*min(o['hw'], o['hh']) <= 0.35 and hw_neck < hw-1e-9)   # 细脚：比信号线粗就收细
             if sm: put(nz, o, 1.0)
             st = stamp(o, 1e-3)              # 焊盘自身（阈值不能是 0：stamp 用的是严格小于）
             if st:
@@ -220,8 +222,8 @@ def obstacles(n, hw, hw_neck, rip_mode):
                 for L in o['lays']: pax[L][j0:j1, i0:i1][m] = ax_
                 vb[j0:j1, i0:i1] |= m        # 不在焊盘上打孔
             for horiz in ((True,) if o['hw'] > o['hh']+0.05 else (False,) if o['hh'] > o['hw']+0.05 else (True, False)):
-                if horiz: ii = np.nonzero(abs(XS-o['cx']) <= o['hw']+0.6)[0]; jj = np.nonzero(abs(YS-o['cy']) <= tol+1e-4)[0]
-                else: ii = np.nonzero(abs(XS-o['cx']) <= tol+1e-4)[0]; jj = np.nonzero(abs(YS-o['cy']) <= o['hh']+0.6)[0]
+                if horiz: ii = np.nonzero(abs(XS-o['cx']) <= o['hw']+0.6)[0]; jj = np.nonzero(abs(YS-o['cy']) <= tol+5e-3)[0]
+                else: ii = np.nonzero(abs(XS-o['cx']) <= tol+5e-3)[0]; jj = np.nonzero(abs(YS-o['cy']) <= o['hh']+0.6)[0]
                 if len(ii) and len(jj):
                     for L in o['lays']: (zN if sm else zF)[L][jj[0]:jj[-1]+1, ii[0]:ii[-1]+1] = True
                     corrs.append((o, horiz, ii, jj, sm))
@@ -261,7 +263,7 @@ def obstacles(n, hw, hw_neck, rip_mode):
         lo_x, hi_x, lo_y, hi_y = px.min()-R-3, px.max()+R+3, py.min()-R-3, py.max()+R+3
         hit = {L: np.zeros(len(px), bool) for L in o['lays']}
         for q in objs:
-            if q['net'] == n or not set(q['lays']) & set(o['lays']): continue
+            if q['net'] == n or not set(q['lays']) & set(o['lays']) or sig and q.get('resv'): continue
             if q['k'] == 'seg':
                 if max(q['a'][0], q['b'][0]) < lo_x or min(q['a'][0], q['b'][0]) > hi_x or max(q['a'][1], q['b'][1]) < lo_y or min(q['a'][1], q['b'][1]) > hi_y: continue
                 (ax, ay), (bx, by) = q['a'], q['b']; dx, dy = bx-ax, by-ay; L2 = dx*dx+dy*dy or 1e-12
@@ -348,7 +350,7 @@ def astar(src, dst, ob, layers, allow_via, box_):
             if nd % 2 and blk[L][j*NX+ii] and blk[L][jj*NX+i]: continue
             cost = DFx[L][nd]
             if d != 8 and nd != d:
-                if zone[L][c] and not pa: continue      # 出线走廊里不拐弯（拐点会随平移偏掉）
+                if zone[L][c] and not pa and nd % 2: continue   # 出线走廊里不往斜线拐（拐点会随平移偏掉）；拐成横 / 竖可以，偏了由本地间距检查兜底
                 cost += turn
             pb = pax[L][cc]
             if (pa and not pb) or (pb and not pa):          # 出焊盘 / 进焊盘：沿长轴
@@ -391,7 +393,7 @@ def snap(pts, p):
     Ld = math.sqrt(L2); u = (d[0]/Ld, d[1]/Ld)
     off = (pts[0][0]-C[0])*(-u[1])+(pts[0][1]-C[1])*u[0]          # 原线相对中心线的偏移（带符号）
     if abs(off) < 1e-6: pts[0] = C; return pts
-    if abs(off) > G/2+1e-6:        # 宽焊盘上从偏心的一列出线（不在出线走廊里）：只把端点沿原线伸到焊盘中心那一排
+    if abs(off) > G/2+5e-3:        # 宽焊盘上从偏心的一列出线（不在出线走廊里）：只把端点沿原线伸到焊盘中心那一排
         t = (C[0]-pts[0][0])*u[0]+(C[1]-pts[0][1])*u[1]
         pts[0] = (pts[0][0]+u[0]*t, pts[0][1]+u[1]*t); return pts
     half = p['h']/2 if abs(u[0]) < 1e-9 else p['w']/2
@@ -419,8 +421,8 @@ def to_geom(path, n, w, mypads):
         for p in mypads:
             if L in p['lays'] and in_pad(pts[0], p): pts = snap(pts, p); break
         pts = pts[::-1]
-        small = [p for p in mypads if L in p['lays'] and min(p['w'], p['h']) < w-1e-6]
-        nw = max(P['sig_w'], min([w]+[min(p['w'], p['h']) for p in small]))
+        small = [p for p in mypads if L in p['lays'] and (min(p['w'], p['h']) < w-1e-6 or min(p['w'], p['h']) <= 0.35 and w > P['sig_w'])]
+        nw = P['sig_w'] if any(min(p['w'], p['h']) <= 0.35 for p in small) else max(P['sig_w'], min([w]+[min(p['w'], p['h']) for p in small]))
         def innz(q): return any(math.hypot(max(abs(q[0]-p['x'])-p['w']/2, 0), max(abs(q[1]-p['y'])-p['h']/2, 0)) < 1.0+G for p in small)
         for a, b in zip(pts, pts[1:]):
             ln = math.dist(a, b)
@@ -451,6 +453,7 @@ def drc(new, pool):
         ga = shp(a); ax0, ay0, ax1, ay1 = ga.bounds
         for b in pool:
             if b is a: continue
+            if b.get('resv') and a['net'] >= 0 and ncls(nets[a['net']]) == 2: continue
             if a['k'] == 'via' and b['k'] == 'via' and math.hypot(a['cx']-b['cx'], a['cy']-b['cy']) < P['via_h']+0.3-0.005:
                 bad.append((a, b, math.hypot(a['cx']-b['cx'], a['cy']-b['cy'])-P['via_h'])); continue   # 孔到孔，同网络也算
             if b['net'] == a['net'] and a['net'] >= 0: continue
@@ -476,12 +479,16 @@ ONLY = opt.get('only'); NETS = set(opt['nets'].split(',')) if opt.get('nets') el
 todo = [n for n, ps in padcells.items() if len(ps) >= 2
         and (ONLY is None or ['diff', 'power', 'signal'][ncls(nets[n])] == ONLY) and (NETS is None or nets[n] in NETS)]
 mstlen = lambda n: sum(math.dist((a['x'], a['y']), (b['x'], b['y'])) for (a, _), (b, _) in zip(padcells[n], padcells[n][1:]))
-todo.sort(key=lambda n: (ncls(nets[n]), mstlen(n)))
+FIRST = set(opt['first'].split(',')) if opt.get('first') else set()      # 人工指定先布的网络
+todo.sort(key=lambda n: (-1 if nets[n] in FIRST else ncls(nets[n]), mstlen(n)))
 REJ = []
 
 def route_net(n):
     ps = padcells[n]; w = width(nets[n]); cls = ncls(nets[n])
-    neck = min([w]+[min(p['w'], p['h']) for p, _ in ps]); neck = max(P['sig_w'], neck) if w > P['sig_w'] else w
+    # 粗线接细脚：焊盘附近收细。收到信号线宽（不是焊盘宽）——0.5 mm 脚距相邻两根 0.3 mm 的电源线正好只剩 0.2 mm，
+    # 一点余量都没有（V1.1 J10.10 / J10.11，2026-12-04）
+    mp = min(min(p['w'], p['h']) for p, _ in ps)
+    neck = w if w <= P['sig_w'] else P['sig_w'] if mp <= 0.35 else max(P['sig_w'], min(w, mp))
     layer_opts = [(0,), (1,), (0, 1)] if cls == 0 else [(0, 1)]   # 差分线先试只走一层，都不通再允许换层（报告里提示）
     myp = [p for p, _ in ps]
     for lays in layer_opts:
@@ -532,6 +539,91 @@ def blockers(n, a_cells, b_cells):
     soft = ob[4]
     return {soft[c // N][c % N] for c in path if soft[c // N][c % N] >= 0}
 
+# 细脚距出线预留：细焊盘（短边 ≤ 0.35 mm）的脚，先沿长轴往器件外侧占一小段（焊盘外 0.6 mm），先布的电源 / 差分线不能压；
+# 一般信号线不受它限制（相邻脚的预留互相挡会把整排出口堵死，实测布不通从 3 条变 11 条）。
+# 好板子都是先扇出再布线；不预留时先布的电源线会横着盖住中间的脚（V1.1 的 VBAT 盖住 U4.12 TPS_EN，2026-12-04）
+RESV = []
+if '--reserve' in sys.argv:            # 默认关：实测让布不通变多，留作实验
+    ctr = collections.defaultdict(list)
+    for p in pads: ctr[p['ref']].append((p['x'], p['y']))
+    for n, ps in padcells.items():
+        if nets[n] in SKIP: continue
+        for p, _ in ps:
+            if min(p['w'], p['h']) > 0.35 or not p['ref'] or abs(p['w']-p['h']) < 0.05 or len(p['lays']) != 1: continue
+            cx_ = sum(x for x, _ in ctr[p['ref']])/len(ctr[p['ref']]); cy_ = sum(y for _, y in ctr[p['ref']])/len(ctr[p['ref']])
+            ext = 0.6
+            if p['h'] > p['w']:
+                sg_ = 1 if p['y'] >= cy_ else -1; a_ = (p['x'], p['y']+sg_*p['h']/2); b_ = (p['x'], p['y']+sg_*(p['h']/2+ext))
+            else:
+                sg_ = 1 if p['x'] >= cx_ else -1; a_ = (p['x']+sg_*p['w']/2, p['y']); b_ = (p['x']+sg_*(p['w']/2+ext), p['y'])
+            RESV.append(dict(k='seg', net=n, lays=p['lays'], a=a_, b=b_, hw=min(P['sig_w'], min(p['w'], p['h']))/2, lock=True, resv=True))
+    objs.extend(RESV)
+    print(f"细脚距出线预留 {len(RESV)} 段")
+MAIN = None
+def in_main(L, x, y): return MAIN is None or MAIN[L].contains(Point(x, y))
+HH_MIN = 0.3                                     # 孔到孔（嘉立创 11.8 mil），同网络也算
+def via_ok(x, y): return all(math.hypot(o['cx']-x, o['cy']-y) >= P['via_h']+HH_MIN+0.02 for o in objs if o['k'] == 'via')
+FRONT = None                                     # 先扇出时：别的网络细脚正前方 1 mm 不放地孔
+def front_zone():
+    ctr = collections.defaultdict(list)
+    for q in pads: ctr[q['ref']].append((q['x'], q['y']))
+    gs = []
+    for q in pads:
+        if q['net'] in SKIP or not q['net'] or not q['ref'] or min(q['w'], q['h']) > 0.35 or abs(q['w']-q['h']) < 0.05: continue
+        cx_ = sum(x for x, _ in ctr[q['ref']])/len(ctr[q['ref']]); cy_ = sum(y for _, y in ctr[q['ref']])/len(ctr[q['ref']])
+        hw_ = min(q['w'], q['h'])/2+P['sig_w']/2+CL
+        if q['h'] > q['w']:
+            y1 = q['y']+(1 if q['y'] >= cy_ else -1)*(q['h']/2+1.0); gs.append(box(q['x']-hw_, min(q['y'], y1), q['x']+hw_, max(q['y'], y1)))
+        else:
+            x1 = q['x']+(1 if q['x'] >= cx_ else -1)*(q['w']/2+1.0); gs.append(box(min(q['x'], x1), q['y']-hw_, max(q['x'], x1), q['y']+hw_))
+    return prep(unary_union(gs)) if gs else None
+def gnd_via(p):
+    """贴片地焊盘就近打一个地孔（落点要在主地里、孔到孔够远）。成功返回 True"""
+    n = nid[p['net']]; L = p['lays'][0]
+    # 不共用附近的地孔：EDA 实测附近有地孔不等于连上了（C10.2 被线围住，2026-12-04）
+    w = max(P['sig_w'], min(0.5, min(p['w'], p['h'])))
+    blk, vb = obstacles(n, w/2, w/2, False)[:2]
+    # 地网络不在 padcells 里：起点取焊盘内所有格（只取中心一格时，细脚的中心格四周都被相邻脚挡住，出不去）
+    src = [L*N+j*NX+i for j in range(int((p['y']-p['h']/2-y0)/G), int((p['y']+p['h']/2-y0)/G)+1)
+           for i in range(int((p['x']-p['w']/2-x0)/G), int((p['x']+p['w']/2-x0)/G)+1)
+           if 0 <= i < NX and 0 <= j < NY and in_pad((XS[i], YS[j]), p)] or [L*N+int((p['y']-y0)/G)*NX+int((p['x']-x0)/G)]
+    dist = {c: 0.0 for c in src}; prev = {}; pq = [(0.0, c) for c in src]; hit = None
+    while pq:
+        dcur, c = heapq.heappop(pq)
+        if dcur > dist.get(c, 1e9): continue
+        cc = c % N
+        if not vb[cc] and not blk[1-L][cc] and dcur > 0 and in_main(1-L, XS[cc % NX], YS[cc // NX]) and via_ok(XS[cc % NX], YS[cc // NX]) \
+                and (FRONT is None or not FRONT.intersects(Point(XS[cc % NX], YS[cc // NX]).buffer(RV))): hit = c; break
+        if dcur > 2.5: continue
+        i, j = cc % NX, cc // NX
+        for di, dj in DIRS:
+            ii, jj = i+di, j+dj
+            if not (0 <= ii < NX and 0 <= jj < NY): continue
+            c2 = L*N+jj*NX+ii
+            if blk[L][jj*NX+ii] and c2 not in src: continue
+            if di and dj and blk[L][j*NX+ii] and blk[L][jj*NX+i]: continue
+            nd_ = dcur+G*(SQ2 if di and dj else 1)
+            if nd_ < dist.get(c2, 1e9): dist[c2] = nd_; prev[c2] = c; heapq.heappush(pq, (nd_, c2))
+    if hit is None: return False
+    path = [hit]
+    while path[-1] in prev: path.append(prev[path[-1]])
+    path = path[::-1] + [(1-L)*N + hit % N]          # 最后换层 = 打孔
+    sg, vs = to_geom(path, n, w, [p])
+    if drc(sg+vs, objs): return False
+    for o in sg+vs: o['lock'] = True
+    objs.extend(sg+vs); return True
+
+# 细脚距地脚先扇出：连接器 / 芯片上 ≤ 0.35 mm 的地脚，布线前就打好地孔，后面的线绕开它
+# （布完再打常常已经被围死：V1.1 J10.2 上面是 I2C 孔、下面是 CAM_2V8 线，2026-12-04）
+PRE_GND = set()
+if '--no-gnd-vias' not in sys.argv:
+    from shapely.prepared import prep
+    FRONT = front_zone()
+    for p in pads:
+        if p['net'] in SKIP and p['net'] in nid and len(p['lays']) == 1 and p['ref'] and min(p['w'], p['h']) <= 0.35:
+            if gnd_via(p): PRE_GND.add(id(p))
+    print(f"细脚距地脚先打地孔 {len(PRE_GND)} 个")
+    FRONT = None
 BASE = list(objs)
 def run_pass(order):
     global queue, rips, fails, routed
@@ -560,16 +652,19 @@ def run_pass(order):
               f"{'✔' if not nf else '✘ ' + '; '.join(f'{a['ref']}.{a['num']}→{b['ref']}.{b['num']} {why}' for a, b, why in nf)}", flush=True)
     return fails
 
-# 多遍：布不通就整板重来，上一遍布不通的网络排到同类最前（差分 → 电源 → 信号 的大顺序不变），取布不通最少的一遍
-PASSES = int(opt.get('passes', 3)); best = None; order = list(todo)
+# 多遍：布不通就整板重来，取布不通最少的一遍。
+# 上一遍布不通的网络排到同类最前；布不通过的一般信号线升到电源线之前（细脚距中间的脚常被先布的电源线盖住出口，
+# 电源线绕路的余地比它大。V1.1 的 TPS_EN 被 VBAT 盖住，2026-12-04）
+PASSES = int(opt.get('passes', 3)); best = None; order = list(todo); EVER = set()
 for pi in range(PASSES):
     print(f"第 {pi+1} 遍", flush=True)
     f_ = run_pass(order)
     nf_ = sum(len(v) for v in f_.values())
     if best is None or nf_ < best[0]: best = (nf_, list(objs), dict(f_), pi+1)
     if not nf_: break
-    order = sorted(order, key=lambda n: (ncls(nets[n]), n not in f_, mstlen(n)))
-objs[:] = best[1]; fails = best[2]
+    EVER |= set(f_)
+    order = sorted(order, key=lambda n: (-1 if nets[n] in FIRST else 0.5 if ncls(nets[n]) == 2 and n in EVER else ncls(nets[n]), n not in f_, mstlen(n)))
+objs[:] = [o for o in best[1] if not o.get('resv')]; fails = best[2]
 
 # ---------- 地孔：每个贴片地焊盘就近打一个地过孔（框架"地孔紧挨焊盘"；线把焊盘围住时铺铜进不去） ----------
 # ---------- 地铺铜连通：每层铺铜减去别的网络（外扩间距），按地孔 / 通孔地焊盘把两层的块连起来，最大的一团算"主地" ----------
@@ -600,53 +695,47 @@ def gnd_main():
     root = tot.most_common(1)[0][0]
     return [prep(unary_union([g for k, (L_, g) in enumerate(regs) if L_ == L and fd(k) == root] or [Polygon()])) for L in (0, 1)]
 MAIN = gnd_main() if '--no-gnd-vias' not in sys.argv else None
-def in_main(L, x, y): return MAIN is None or MAIN[L].contains(Point(x, y))
-HH_MIN = 0.3                                     # 孔到孔（嘉立创 11.8 mil），同网络也算
-def via_ok(x, y): return all(math.hypot(o['cx']-x, o['cy']-y) >= P['via_h']+HH_MIN+0.02 for o in objs if o['k'] == 'via')
 
 gnd_added = 0; gnd_fail = []
 if '--no-gnd-vias' not in sys.argv:
     for p in pads:
-        if p['net'] not in SKIP or p['net'] not in nid or len(p['lays']) != 1 or not p['ref']: continue
-        n = nid[p['net']]; L = p['lays'][0]
-        # 不共用附近的地孔：EDA 实测附近有地孔不等于连上了（C10.2 被线围住，2026-12-04）
-        w = max(P['sig_w'], min(0.5, min(p['w'], p['h'])))
-        blk, vb = obstacles(n, w/2, w/2, False)[:2]
-        src = [c for c in next((cs for pp, cs in padcells.get(n, []) if pp is p), set()) if c // N == L] or \
-              [L*N+int((p['y']-y0)/G)*NX+int((p['x']-x0)/G)]
-        dist = {c: 0.0 for c in src}; prev = {}; pq = [(0.0, c) for c in src]; hit = None
-        while pq:
-            dcur, c = heapq.heappop(pq)
-            if dcur > dist.get(c, 1e9): continue
-            cc = c % N
-            if not vb[cc] and not blk[1-L][cc] and dcur > 0 and in_main(1-L, XS[cc % NX], YS[cc // NX]) and via_ok(XS[cc % NX], YS[cc // NX]): hit = c; break
-            if dcur > 2.5: continue
-            i, j = cc % NX, cc // NX
-            for di, dj in DIRS:
-                ii, jj = i+di, j+dj
-                if not (0 <= ii < NX and 0 <= jj < NY): continue
-                c2 = L*N+jj*NX+ii
-                if blk[L][jj*NX+ii] and c2 not in src: continue
-                if di and dj and blk[L][j*NX+ii] and blk[L][jj*NX+i]: continue
-                nd_ = dcur+G*(SQ2 if di and dj else 1)
-                if nd_ < dist.get(c2, 1e9): dist[c2] = nd_; prev[c2] = c; heapq.heappush(pq, (nd_, c2))
-        if hit is None: gnd_fail.append(f"{p['ref']}.{p['num']}"); continue
-        path = [hit]
-        while path[-1] in prev: path.append(prev[path[-1]])
-        path = path[::-1] + [(1-L)*N + hit % N]          # 最后换层 = 打孔
-        sg, vs = to_geom(path, n, w, [p])
-        if drc(sg+vs, objs): gnd_fail.append(f"{p['ref']}.{p['num']}"); continue
-        objs.extend(sg+vs); gnd_added += 1
+        if p['net'] not in SKIP or p['net'] not in nid or len(p['lays']) != 1 or not p['ref'] or id(p) in PRE_GND: continue
+        if gnd_via(p): gnd_added += 1
+        else: gnd_fail.append(f"{p['ref']}.{p['num']}")
     print(f"地孔：新增 {gnd_added} 个，打不下 {len(gnd_fail)} 个 {gnd_fail[:10]}")
 # 布完再算一次主地，列出没连上主地的地焊盘（EDA 的 Connection Error 应该和这里对得上）
-gnd_iso = []
-M2 = gnd_main() if MAIN is not None else None
-if M2:
+def find_iso(M2):
+    out = []
     for p in pads:
         if p['net'] not in SKIP or not p['ref']: continue
         g_ = box(p['x']-p['w']/2, p['y']-p['h']/2, p['x']+p['w']/2, p['y']+p['h']/2)
-        if not any(M2[L].intersects(g_) for L in p['lays']): gnd_iso.append(f"{p['ref']}.{p['num']}")
-    print(f"没连上主地的地焊盘：{gnd_iso}")
+        if not any(M2[L].intersects(g_) for L in p['lays']): out.append(p)
+    return out
+gnd_iso = []; gnd_wired = []
+M2 = gnd_main() if MAIN is not None else None
+if M2:
+    iso = find_iso(M2)
+    # 兜底：孤立的地焊盘拉一根细地线（可换层）到附近已经连上主地的地孔
+    for p in iso:
+        n = nid[p['net']]; w = P['sig_w']
+        src = {L*N+j*NX+i for L in p['lays'] for j in range(int((p['y']-p['h']/2-y0)/G), int((p['y']+p['h']/2-y0)/G)+1)
+               for i in range(int((p['x']-p['w']/2-x0)/G), int((p['x']+p['w']/2-x0)/G)+1)
+               if 0 <= i < NX and 0 <= j < NY and in_pad((XS[i], YS[j]), p)} or {L*N+int((p['y']-y0)/G)*NX+int((p['x']-x0)/G) for L in p['lays']}
+        dst = set()
+        for o in objs:
+            if o['k'] == 'via' and o['net'] == n and math.hypot(o['cx']-p['x'], o['cy']-p['y']) < 5 and M2[1].contains(Point(o['cx'], o['cy'])):
+                c = int((o['cy']-y0)/G)*NX+int((o['cx']-x0)/G); dst |= {c, N+c}
+        if not dst: print(f"  {p['ref']}.{p['num']} 附近没有连上主地的地孔"); continue
+        ob = obstacles(n, w/2, w/2, False)
+        bb_ = (max(0, int((p['x']-6-x0)/G)), max(0, int((p['y']-6-y0)/G)), min(NX-1, int((p['x']+6-x0)/G)), min(NY-1, int((p['y']+6-y0)/G)))
+        path = astar(src, dst, ob, (0, 1), True, bb_)
+        if not path: print(f"  {p['ref']}.{p['num']} 拉地线找不到路（{len(dst)//2} 个候选地孔）"); continue
+        sg, vs = to_geom(path, n, w, [p])
+        if drc(sg+vs, objs): print(f"  {p['ref']}.{p['num']} 拉地线间距不足"); continue
+        objs.extend(sg+vs); gnd_wired.append(f"{p['ref']}.{p['num']}")
+    if gnd_wired: M2 = gnd_main()
+    gnd_iso = [f"{p['ref']}.{p['num']}" for p in find_iso(M2)]
+    print(f"孤立地焊盘拉地线：{gnd_wired}；仍没连上主地：{gnd_iso}")
 print(f"取第 {best[3]} 遍（布不通 {best[0]}）")
 
 # ---------- 布不通诊断：别的铜和禁布区都当"能穿但很贵"，找穿过最少的那条路，列出它穿过了谁 ----------
