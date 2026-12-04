@@ -20,4 +20,7 @@ r.fills=(await eda.pcb_PrimitiveFill.getAll()).map(o=>{const q={};for(const k of
 try{ r.poured=(await eda.pcb_PrimitivePoured.getAll()).map(o=>{const q={};for(const k of ['Layer','Net','PourFills'])try{q[k]=o['getState_'+k]()}catch(e){};return q;}); }catch(e){r.pouredErr=String(e)}
 try{ r.netclasses=await eda.pcb_Drc.getAllNetClasses(); }catch(e){}
 try{ r.regions=(await eda.pcb_PrimitiveRegion.getAll()).map(o=>{const q={};for(const k of ['Layer','RuleType','RegionName','ComplexPolygon'])try{q[k]=J(o['getState_'+k]())}catch(e){};return q;}); }catch(e){}
+
+// 封装里的多层填充（第 12 层）= 开槽 / NPTH 定位孔，pcb_PrimitiveFill.getAll() 拿不到，用空间查询取外框
+try{ r.slots=[]; let cur; for(let k=0;k<50;k++){ const q=await eda.pcb_Primitive.findPrimitives({layers:[12], limit:200, cursor:cur}); for(const it of q.items||[]) if(it.type==='Fill') r.slots.push([it.designator||'', it.bbox.left, it.bbox.bottom, it.bbox.right, it.bbox.top]); cur=q.nextCursor; if(!q.hasMore) break; } }catch(e){ r.slotsErr=String(e); }
 return r;

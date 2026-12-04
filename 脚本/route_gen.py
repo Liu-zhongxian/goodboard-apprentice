@@ -184,6 +184,8 @@ for rg in r.get('regions', []) or []:
     if len(q) < 3: continue
     lays = {1: (0,), 2: (1,)}.get(rg.get('Layer'), (0, 1))
     keepouts.append((f"禁布区 {rg.get('RegionName') or ''}".strip(), lays, Polygon(q).buffer(0).buffer(CL)))
+for sl in r.get('slots', []) or []:       # 封装里的开槽 / NPTH 孔：两层都禁，按孔到线间距外扩
+    keepouts.append((f"{sl[0]} 开槽", (0, 1), box(*[v*M for v in sl[1:5]]).buffer(HOLE_CL+P["sig_w"]/2+MG)))
 for _, lays, g in keepouts:
     m = shapely.contains_xy(g, XX, YY)
     for L in lays: KEEP[L] |= m
@@ -517,11 +519,48 @@ for pi in range(PASSES):
     if not nf_: break
     order = sorted(order, key=lambda n: (ncls(nets[n]), n not in f_, mstlen(n)))
 objs[:] = best[1]; fails = best[2]
+
+# ---------- 地孔：每个贴片地焊盘就近打一个地过孔（框架"地孔紧挨焊盘"；线把焊盘围住时铺铜进不去） ----------
+gnd_added = 0; gnd_fail = []
+if '--no-gnd-vias' not in sys.argv:
+    for p in pads:
+        if p['net'] not in SKIP or p['net'] not in nid or len(p['lays']) != 1 or not p['ref']: continue
+        n = nid[p['net']]; L = p['lays'][0]
+        if any(o['k'] == 'via' and o['net'] == n and math.hypot(o['cx']-p['x'], o['cy']-p['y']) < 1.5 for o in objs): continue
+        w = max(P['sig_w'], min(0.5, min(p['w'], p['h'])))
+        blk, vb = obstacles(n, w/2, w/2, False)[:2]
+        src = [c for c in next((cs for pp, cs in padcells.get(n, []) if pp is p), set()) if c // N == L] or \
+              [L*N+int((p['y']-y0)/G)*NX+int((p['x']-x0)/G)]
+        dist = {c: 0.0 for c in src}; prev = {}; pq = [(0.0, c) for c in src]; hit = None
+        while pq:
+            dcur, c = heapq.heappop(pq)
+            if dcur > dist.get(c, 1e9): continue
+            cc = c % N
+            if not vb[cc] and not blk[1-L][cc] and dcur > 0: hit = c; break
+            if dcur > 2.5: continue
+            i, j = cc % NX, cc // NX
+            for di, dj in DIRS:
+                ii, jj = i+di, j+dj
+                if not (0 <= ii < NX and 0 <= jj < NY): continue
+                c2 = L*N+jj*NX+ii
+                if blk[L][jj*NX+ii] and c2 not in src: continue
+                if di and dj and blk[L][j*NX+ii] and blk[L][jj*NX+i]: continue
+                nd_ = dcur+G*(SQ2 if di and dj else 1)
+                if nd_ < dist.get(c2, 1e9): dist[c2] = nd_; prev[c2] = c; heapq.heappush(pq, (nd_, c2))
+        if hit is None: gnd_fail.append(f"{p['ref']}.{p['num']}"); continue
+        path = [hit]
+        while path[-1] in prev: path.append(prev[path[-1]])
+        path = path[::-1] + [(1-L)*N + hit % N]          # 最后换层 = 打孔
+        sg, vs = to_geom(path, n, w, [p])
+        if drc(sg+vs, objs): gnd_fail.append(f"{p['ref']}.{p['num']}"); continue
+        objs.extend(sg+vs); gnd_added += 1
+    print(f"地孔：新增 {gnd_added} 个，打不下 {len(gnd_fail)} 个 {gnd_fail[:10]}")
 print(f"取第 {best[3]} 遍（布不通 {best[0]}）")
 
 # ---------- 结果 ----------
 NEW = [o for o in objs if o['k'] != 'pad' and not o.get('old')]
 SEG = [o for o in NEW if o['k'] == 'seg']; VIA = [o for o in NEW if o['k'] == 'via']
+SVIA = [o for o in VIA if nets[o['net']] not in SKIP]   # 不含地孔
 final_bad = drc(NEW, objs)
 def dir_share(segs):
     c = collections.Counter()
@@ -532,13 +571,13 @@ def dir_share(segs):
     return {k: round(v/t, 2) for k, v in c.items()}
 lens = [sum(math.dist(o['a'], o['b']) for o in SEG if o['lays'][0] == L) for L in (0, 1)]
 vpn = collections.Counter(nets[o['net']] for o in VIA)
-sig_vmax = max([v for k, v in vpn.items() if ncls(k) == 2] or [0])
+sig_vmax = max([v for k, v in vpn.items() if ncls(k) == 2 and k not in SKIP] or [0])
 nconn = sum(len(padcells[n])-1 for n in todo)
 res = dict(tier=TIER, grid=G, rules=P, nets=len(todo), conns=nconn,
            fails=[f"{nets[n]}: {a['ref']}.{a['num']} → {b['ref']}.{b['num']} {why}" for n, nf in fails.items() for a, b, why in nf],
            drc=[f"{desc(a)} ↔ {desc(b)} {d:.3f} mm" for a, b, d in final_bad],
            len_top=round(lens[0]), len_bot=round(lens[1]), bot_share=round(lens[1]/max(1e-9, sum(lens)), 2),
-           vias=len(VIA), sig_vias_max=sig_vmax, vias_per_net=dict(vpn.most_common()),
+           vias=len(SVIA), gnd_vias=len(VIA)-len(SVIA), sig_vias_max=sig_vmax, vias_per_net=dict(vpn.most_common()),
            dir_top=dir_share([o for o in SEG if o['lays'][0] == 0]), dir_bot=dir_share([o for o in SEG if o['lays'][0] == 1]),
            keepouts=[k for k, _, _ in keepouts], seconds=round(time.time()-t0),
            segments=[[o['lays'][0]+1, nets[o['net']], *[round(v/M, 3) for v in (*o['a'], *o['b'])], round(o['hw']*2/M, 3)] for o in SEG],
@@ -547,9 +586,10 @@ res = dict(tier=TIER, grid=G, rules=P, nets=len(todo), conns=nconn,
 notes = []
 for f in res['fails']: notes.append(('P0', '布不通', f))
 for k, v in vpn.items():
-    if ncls(k) == 2 and v > 5: notes.append(('P1', '打孔多', f"{k} 打了 {v} 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）"))
+    if ncls(k) == 2 and k not in SKIP and v > 5: notes.append(('P1', '打孔多', f"{k} 打了 {v} 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）"))
     if ncls(k) == 0 and v: notes.append(('P1', '差分换层', f"{k} 单层布不通，换了 {v} 次层"))
 for f in res['drc']: notes.append(('P0', '间距', f))
+for f in gnd_fail: notes.append(('P1', '地孔', f"{f} 附近 2.5 mm 内打不下地孔，靠铺铜连地，要看铺铜是否连上"))
 res['notes'] = notes
 # 和板上原有走线比（复现考试）
 if r['lines']:
@@ -560,7 +600,7 @@ json.dump(res, open(OUT+'.json', 'w'), ensure_ascii=False, indent=1)
 with open(OUT+'-报告.md', 'w') as fp:
     fp.write(f"# 布线生成报告（{TIER} 档）\n\n")
     fp.write(f"- 网络 {len(todo)}，连接 {nconn}，布通 {nconn-len(res['fails'])}（{(nconn-len(res['fails']))/max(1, nconn):.0%}），本地间距问题 {len(res['drc'])}\n")
-    fp.write(f"- 线长 顶 {lens[0]:.0f} / 底 {lens[1]:.0f} mm（底层 {res['bot_share']:.0%}），过孔 {len(VIA)}（不含地）\n")
+    fp.write(f"- 线长 顶 {lens[0]:.0f} / 底 {lens[1]:.0f} mm（底层 {res['bot_share']:.0%}），过孔 {len(SVIA)}（不含地），地孔 {len(VIA)-len(SVIA)}\n")
     fp.write(f"- 方向：顶层 {res['dir_top']}，底层 {res['dir_bot']}\n")
     if 'real' in res: fp.write(f"- 原板实际：线长 顶 {res['real']['len_top']} / 底 {res['real']['len_bot']} mm（底层 {res['real']['bot_share']:.0%}），非地过孔 {res['real']['sig_vias']}\n")
     fp.write("\n| 等级 | 类型 | 内容 |\n|---|---|---|\n")
@@ -568,7 +608,7 @@ with open(OUT+'-报告.md', 'w') as fp:
     if not notes: fp.write("| OK | — | 全部布通，没有要人看的地方 |\n")
 print(f"\n== 布线结果（{TIER} 档，网格 {G} mm，{time.time()-t0:.0f}s）==")
 print(f"网络 {len(todo)}，连接 {nconn}，布不通 {len(res['fails'])}，本地间距问题 {len(res['drc'])}")
-print(f"线长 顶 {lens[0]:.0f} / 底 {lens[1]:.0f} mm（底层 {res['bot_share']:.0%}），过孔 {len(VIA)}，信号网最多 {sig_vmax} 孔")
+print(f"线长 顶 {lens[0]:.0f} / 底 {lens[1]:.0f} mm（底层 {res['bot_share']:.0%}），过孔 {len(SVIA)}（另有地孔 {len(VIA)-len(SVIA)}），信号网最多 {sig_vmax} 孔")
 print(f"方向：顶层 {res['dir_top']}，底层 {res['dir_bot']}")
 for f in res['fails'][:20]: print('  布不通:', f)
 for f in res['drc'][:20]: print('  间距:', f)
