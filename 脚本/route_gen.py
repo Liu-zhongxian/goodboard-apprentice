@@ -1,0 +1,601 @@
+# 第 2 层：布线生成器 v0.1（代码算坐标布线）
+# 输入：器件已摆好的 PCB 导出数据（dump.sh），默认忽略板上已有的线和孔。
+# 做法：细网格（默认 0.1 mm）上逐根 A*，障碍按真实线宽 + 间距算；
+#   - 线只走八个方向，拐角只用 135°（状态里带方向，不允许直接 90°/锐角转弯）；
+#   - 低密度档默认"顶层主要走竖线、底层主要走横线"（掌机做法，2026-12-04 用户确认），交叉处打孔换层；
+#   - 顺序：差分线 → 电源（加粗、锁定）→ 一般信号；差分线只走一层；
+#   - 从焊盘沿长轴引出；线的端点吸到焊盘中心；粗线接细脚时在脚附近收细；
+#   - 布不通时拆掉挡路的一般信号线重布（最多 2 次），已锁定的线不动；
+#   - 晶振、开关电感下方的底层不走线；天线净空区两层都不走线。
+# 写入 EDA 之前，本地把新加的线、孔和所有已有对象两两查间距（第 2e 条）；没通过就不写。
+# usage: route_gen.py data.json out_prefix [--tier=low|high] [--grid=0.1] [--only=diff|power|signal] [--nets=A,B]
+#        [--keep] 板上已有的线和孔当作锁定障碍保留  [--widths=w.json] {"网络名": 线宽mm}
+#        [--remap=x.json]  [--write] 通过本地检查后写入 EDA 当前打开的 PCB
+import json, sys, math, heapq, collections, re, time, subprocess, pathlib
+import numpy as np
+from shapely.geometry import Polygon, LineString, Point, MultiPoint, box
+from shapely.ops import unary_union, polygonize
+M = 0.0254
+argv = [a for a in sys.argv[1:] if not a.startswith('--')]
+opt = dict((a[2:].split('=', 1) + [''])[:2] for a in sys.argv[1:] if a.startswith('--'))
+TIER = opt.get('tier', 'low')
+P = {  # 档位默认值（mm）。线宽、间距取好板子常用值；代价是相对线长（mm）的惩罚
+    'low':  dict(grid=0.1, sig_w=0.254, pwr_w=0.5, big_w=0.8, clear=0.2, via_d=0.6, via_h=0.3, edge=0.3,
+                 wrong_dir=1.0, diag=1.0, turn=0.3, via_cost=3.0, pad_side=2.0, rip_cost=2.0),
+    'high': dict(grid=0.1, sig_w=0.2, pwr_w=0.4, big_w=0.6, clear=0.127, via_d=0.45, via_h=0.2, edge=0.25,
+                 wrong_dir=0.0, diag=0.05, turn=0.2, via_cost=0.8, pad_side=0.3, rip_cost=2.0),
+}[TIER]
+for k in list(P):
+    if k in opt: P[k] = float(opt[k])
+G = P['grid']; CL = P['clear']; RV = P['via_d']/2
+MG = 0.3*G   # 斜线在两格中心之间会比中心更贴近圆角，严格间距多留一点
+PWRK = ('3V3', 'VDD', 'VBAT', '5V', 'VBUS', '2V8', '1V5', '1V2', 'VCC', 'VIN', 'VOUT', 'VSYS', 'BAT', 'PW_', '3.9V', '3R3', '4R2', '3.3V', '1.8V', '2.8V', '1.2V', '5.0V')
+BIGK = ('VBUS', 'VBAT', 'BAT', 'VSYS', '5V', 'VIN', 'VOUT', '_SW', 'SW_', 'LX')
+SKIP = set(opt.get('skip', 'GND,AGND,GND1,GND2,GND3').split(','))
+r = json.load(open(argv[0]))['result']; OUT = argv[1]
+t0 = time.time()
+
+def seg_poly(pg):
+    pts = []; i = 0
+    while i < len(pg):
+        t = pg[i]
+        if isinstance(t, str):
+            if t == 'L':
+                i += 1
+                while i+1 < len(pg) and not isinstance(pg[i], str): pts.append((pg[i]*M, pg[i+1]*M)); i += 2
+                continue
+            if t in ('ARC', 'CARC'): pts.append((pg[i+2]*M, pg[i+3]*M)); i += 4; continue
+            if t == 'CIRCLE':
+                cx, cy, rr = [v*M for v in pg[i+1:i+4]]; pts += [(cx+rr*math.cos(a/32*math.pi), cy+rr*math.sin(a/32*math.pi)) for a in range(64)]; i += 4; continue
+            if t == 'R':
+                x, y, w, h = [v*M for v in pg[i+1:i+5]]; pts += [(x, y), (x+w, y), (x+w, y-h), (x, y-h)]; i += 7; continue
+            i += 1; continue
+        if i+1 < len(pg): pts.append((pg[i]*M, pg[i+1]*M))
+        i += 2
+    return pts
+
+# ---------- 板框（板框线拼多边形，再和铺铜外形取交；同 tier_stats） ----------
+segs_, closed = [], []
+for p in r['polys']:
+    if p[0] != 11: continue
+    raw = p[2]['polygon'] if isinstance(p[2], dict) else p[2]
+    pts = [(round(x/0.05)*0.05, round(y/0.05)*0.05) for x, y in seg_poly(raw)]
+    if raw and raw[0] in ('R', 'CIRCLE') and len(pts) >= 3: closed.append(Polygon(pts).buffer(0)); continue
+    segs_ += [LineString([a, b]) for a, b in zip(pts, pts[1:]) if a != b]
+cands = closed + (list(polygonize(unary_union(segs_))) if segs_ else [])
+outline = max(cands, key=lambda g: g.area) if cands else None
+pg_ = [Polygon(q).buffer(0) for q in (seg_poly(p[2]['polygon'] if isinstance(p[2], dict) else p[2]) for p in r['pours']) if len(q) >= 3]
+pour = unary_union([g for g in pg_ if g.area > 1]) if pg_ else None
+if outline is None: outline = pour
+elif pour is not None and outline.intersection(pour).area > 1: outline = outline.intersection(pour)
+area = outline.buffer(-P['edge'])
+
+# ---------- 网络和焊盘 ----------
+cid = {c['id']: c for c in r['comps']}
+remap = json.load(open(opt['remap'])) if opt.get('remap') else {}
+pads, seen = [], set()
+for p in sorted(r['pads'], key=lambda p: p[0] not in cid):
+    k = (round(p[4], 1), round(p[5], 1), p[3], p[1])
+    if k in seen: continue
+    seen.add(k)
+    ref = cid[p[0]]['ref'] if p[0] in cid else ''
+    net = p[2] or ''
+    if ref in remap and p[1] in remap[ref]: net = remap[ref][p[1]]
+    sh = p[7] if isinstance(p[7], list) else ['RECT', 20, 20]
+    w, h = (sh[1]*M, sh[2]*M) if len(sh) >= 3 else (0.5, 0.5)
+    rot = (p[6] or 0) % 180
+    if abs(rot-90) < 1: w, h = h, w
+    elif min(rot, 180-rot) > 1:
+        a = math.radians(rot); w, h = abs(w*math.cos(a))+abs(h*math.sin(a)), abs(w*math.sin(a))+abs(h*math.cos(a))
+    lays = (0, 1) if p[3] == 12 else ((0,) if p[3] == 1 else (1,))
+    pads.append(dict(ref=ref, num=p[1], net=net, x=p[4]*M, y=p[5]*M, w=w, h=h, lays=lays))
+nets = sorted({p['net'] for p in pads if p['net']})
+nid = {n: i for i, n in enumerate(nets)}
+def ncls(name):
+    u = name.upper()
+    if re.search(r'(^|_)D[+-]$|_D[PN]$|^D[PN]$|USB_?D[PN+-]', u): return 0
+    if any(k in u for k in PWRK) or any(k in u for k in BIGK): return 1
+    return 2
+WOVR = json.load(open(opt['widths'])) if opt.get('widths') else {}
+def width(name):
+    if name in WOVR: return WOVR[name]
+    if ncls(name) == 1: return P['big_w'] if any(k in name.upper() for k in BIGK) else P['pwr_w']
+    return P['sig_w']
+
+# ---------- 铜对象：焊盘 / 线段 / 过孔 ----------
+objs = []   # dict(k, net(-2=无网络), lays, 几何, lock)
+for p in pads:
+    objs.append(dict(k='pad', net=nid.get(p['net'], -2), lays=p['lays'], cx=p['x'], cy=p['y'], hw=p['w']/2, hh=p['h']/2, lock=True, pad=p))
+if '--keep' in sys.argv:
+    for l in r['lines']:
+        if l[0] in (1, 2):
+            objs.append(dict(k='seg', net=nid.get(l[1] or '', -2), lays=(l[0]-1,), a=(l[2]*M, l[3]*M), b=(l[4]*M, l[5]*M), hw=l[6]*M/2, lock=True, old=True))
+    for v in r['vias']:
+        objs.append(dict(k='via', net=nid.get(v[0] or '', -2), lays=(0, 1), cx=v[1]*M, cy=v[2]*M, r=v[3]*M/2, lock=True, old=True))
+
+# ---------- 网格 ----------
+bx0, by0, bx1, by1 = outline.bounds
+x0, y0 = bx0-1, by0-1
+NX, NY = int((bx1-bx0+2)/G)+1, int((by1-by0+2)/G)+1; N = NX*NY
+XS = x0+(np.arange(NX)+.5)*G; YS = y0+(np.arange(NY)+.5)*G
+import shapely
+XX, YY = np.meshgrid(XS, YS)
+INS = shapely.contains_xy(area, XX, YY)                       # 线中心可走的区域
+INSV = shapely.contains_xy(area.buffer(-RV+P['edge']*0), XX, YY)
+
+def stamp(o, infl):
+    """返回 (j0, j1, i0, i1, mask)：网格中心到该铜对象的距离 < infl 的格"""
+    if o['k'] == 'seg':
+        (ax, ay), (bx, by) = o['a'], o['b']; R = o['hw']+infl
+        lo_x, hi_x, lo_y, hi_y = min(ax, bx)-R, max(ax, bx)+R, min(ay, by)-R, max(ay, by)+R
+    elif o['k'] == 'pad':
+        R = infl; lo_x, hi_x, lo_y, hi_y = o['cx']-o['hw']-R, o['cx']+o['hw']+R, o['cy']-o['hh']-R, o['cy']+o['hh']+R
+    else:
+        R = o['r']+infl; lo_x, hi_x, lo_y, hi_y = o['cx']-R, o['cx']+R, o['cy']-R, o['cy']+R
+    i0 = max(0, int((lo_x-x0)/G)); i1 = min(NX, int((hi_x-x0)/G)+2)
+    j0 = max(0, int((lo_y-y0)/G)); j1 = min(NY, int((hi_y-y0)/G)+2)
+    if i0 >= i1 or j0 >= j1: return None
+    X = XS[None, i0:i1]; Y = YS[j0:j1, None]
+    if o['k'] == 'seg':
+        dx, dy = bx-ax, by-ay; L2 = dx*dx+dy*dy or 1e-12
+        t = np.clip(((X-ax)*dx+(Y-ay)*dy)/L2, 0, 1)
+        m = np.hypot(X-ax-t*dx, Y-ay-t*dy) < R-1e-6
+    elif o['k'] == 'pad':
+        m = np.hypot(np.maximum(abs(X-o['cx'])-o['hw'], 0), np.maximum(abs(Y-o['cy'])-o['hh'], 0)) < R-1e-6
+    else:
+        m = np.hypot(X-o['cx'], Y-o['cy']) < R-1e-6
+    return j0, j1, i0, i1, m
+
+# ---------- 禁布区：天线净空（两层）、晶振和开关电感下方（底层） ----------
+KEEP = [np.zeros((NY, NX), bool), np.zeros((NY, NX), bool)]
+keepouts = []
+pbyref = collections.defaultdict(list)
+for p in pads: pbyref[p['ref']].append(p)
+for c in r['comps']:
+    if not c.get('bbox'): continue
+    bb = [v*M for v in c['bbox']]
+    if re.search(r'WROOM|WIFIM|WIRELM|MINI-1|ESP32-C\d', (c['fp'] or '').upper()):
+        ps = pbyref[c['ref']]
+        near = {'top': sum(bb[3]-p['y'] < 3 for p in ps), 'bot': sum(p['y']-bb[1] < 3 for p in ps),
+                'left': sum(p['x']-bb[0] < 3 for p in ps), 'right': sum(bb[2]-p['x'] < 3 for p in ps)}
+        side = min(near, key=near.get)
+        if near[side]: continue
+        D, F = 6.5, 5.0
+        g = {'top': box(bb[0], bb[3]-D, bb[2], bb[3]+F), 'bot': box(bb[0], bb[1]-F, bb[2], bb[1]+D),
+             'left': box(bb[0]-F, bb[1], bb[0]+D, bb[3]), 'right': box(bb[2]-D, bb[1], bb[2]+F, bb[3])}[side]
+        keepouts.append(('天线净空', (0, 1), g))
+    elif re.match(r'Y\d', c['ref']) or (re.match(r'L\d', c['ref']) and (bb[2]-bb[0])*(bb[3]-bb[1]) > 9):
+        keepouts.append((f"{c['ref']} 下方", (1,), box(*bb).buffer(0.3)))
+for _, lays, g in keepouts:
+    m = shapely.contains_xy(g, XX, YY)
+    for L in lays: KEEP[L] |= m
+
+# ---------- 每个网络的障碍图 ----------
+def obstacles(n, hw, hw_neck, rip_mode):
+    """本网的障碍图。返回 blk[L]（1=不能走）、vblk（1=不能打孔）、corr[L]（出线走廊）、pax[L]（本网焊盘长轴）、soft 标签
+    三种区域：严格（全宽）、收细区（比线窄的本网焊盘 1 mm 内，按收细线宽）、出线走廊（焊盘长轴延长线 ±半格：
+    对相邻焊盘放宽半格——出线后会平移到中心线；对线和孔反而多留半格——平移可能靠近它们）"""
+    tol = G/2
+    Z = lambda: [np.zeros((NY, NX), bool) for _ in range(2)]
+    strict, strictN, corrF, corrN, zF, zN, nz = Z(), Z(), Z(), Z(), Z(), Z(), Z()
+    vb = np.zeros((NY, NX), bool)
+    pax = [np.zeros((NY, NX), np.uint8) for _ in range(2)]
+    soft = [np.full((NY, NX), -1, np.int32) for _ in range(2)] if rip_mode else None
+    neck = hw_neck < hw-1e-9
+    vb_l = Z()
+    def put(arr, o, infl):
+        st = stamp(o, infl)
+        if st:
+            j0, j1, i0, i1, m = st
+            for L in o['lays']: arr[L][j0:j1, i0:i1] |= m
+    for o in objs:
+        if o['net'] == n:
+            if o['k'] != 'pad': continue
+            sm = 2*min(o['hw'], o['hh']) < 2*hw-1e-6
+            if sm: put(nz, o, 1.0)
+            st = stamp(o, 0.0)
+            if st:
+                j0, j1, i0, i1, m = st
+                ax_ = 3 if abs(o['hw']-o['hh']) < 0.05 else (1 if o['hw'] > o['hh'] else 2)
+                for L in o['lays']: pax[L][j0:j1, i0:i1][m] = ax_
+                vb[j0:j1, i0:i1] |= m        # 不在焊盘上打孔
+            for horiz in ((True,) if o['hw'] > o['hh']+0.05 else (False,) if o['hh'] > o['hw']+0.05 else (True, False)):
+                if horiz: ii = np.nonzero(abs(XS-o['cx']) <= o['hw']+0.6)[0]; jj = np.nonzero(abs(YS-o['cy']) <= tol+1e-9)[0]
+                else: ii = np.nonzero(abs(XS-o['cx']) <= tol+1e-9)[0]; jj = np.nonzero(abs(YS-o['cy']) <= o['hh']+0.6)[0]
+                if len(ii) and len(jj):
+                    for L in o['lays']: (zN if sm else zF)[L][jj[0]:jj[-1]+1, ii[0]:ii[-1]+1] = True
+            continue
+        put(vb_l, o, RV+CL+MG)
+        if rip_mode and o['k'] != 'pad' and not o['lock']:
+            st = stamp(o, hw+CL+MG)
+            if st:
+                j0, j1, i0, i1, m = st
+                for L in o['lays']: soft[L][j0:j1, i0:i1][m] = o['net']
+            continue
+        ct = -tol if o['k'] == 'pad' else tol+MG
+        put(strict, o, hw+CL+MG); put(corrF, o, hw+CL+ct)
+        if neck: put(strictN, o, hw_neck+CL+MG); put(corrN, o, hw_neck+CL+ct)
+    blk, corr = [], []
+    for L in (0, 1):
+        b = np.where(nz[L], strictN[L], strict[L]) if neck else strict[L]
+        b = np.where(zF[L], corrF[L], b)
+        b = np.where(zN[L], corrN[L] if neck else corrF[L], b)
+        b = b | KEEP[L] | ~(INS | zF[L] | zN[L] | nz[L])
+        blk.append(b.ravel().tobytes()); corr.append((zF[L] | zN[L]).ravel().tobytes())
+    v = vb | vb_l[0] | vb_l[1] | KEEP[0] | KEEP[1] | ~INSV
+    return blk, v.ravel().tobytes(), corr, [a.ravel().tobytes() for a in pax], \
+        ([s_.ravel().tolist() for s_ in soft] if rip_mode else None), [z.ravel().tobytes() for z in nz]
+
+# ---------- A*：状态 = (层, 格, 来时方向)；方向 0..7 逆时针，8 = 起点/刚换层 ----------
+DIRS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+SQ2 = math.sqrt(2)
+def dfac(L, d):
+    if d % 2: return SQ2*(1+P['diag'])
+    horiz = d % 4 == 0
+    return 1+P['wrong_dir'] if (L == 0 and horiz) or (L == 1 and not horiz) else 1.0
+
+DF = [[dfac(L, d)*G for d in range(8)] for L in (0, 1)]
+DF1 = [[(SQ2*(1+P['diag']) if d % 2 else 1.0)*G for d in range(8)] for L in (0, 1)]   # 只走一层（差分线）：不分方向
+def astar(src, dst, ob, layers, allow_via, box_):
+    blk, vb, zone, pax, soft = ob[:5]
+    bi0, bj0, bi1, bj1 = box_
+    dset = set(dst)
+    tx = [c % N % NX for c in dst]; ty = [c % N // NX for c in dst]
+    tx0, tx1, ty0, ty1 = min(tx), max(tx), min(ty), max(ty)
+    def h(c):
+        i, j = c % NX, c // NX
+        dx = max(tx0-i, 0, i-tx1); dy = max(ty0-j, 0, j-ty1)
+        return (max(dx, dy)+HK*min(dx, dy))*G
+    HK = min(SQ2*(1+P['diag']), 2.0)-1       # 估价和代价一致：斜线比横+竖还贵时按横+竖估（更紧，搜得更少）
+    g = {}; prev = {}; pq = []
+    for s in src:
+        if s // N not in layers: continue
+        st = s*9+8; g[st] = 0.0; heapq.heappush(pq, (h(s % N), 0.0, st))
+    turn, side, vcost, rcost = P['turn'], P['pad_side'], P['via_cost'], P['rip_cost']
+    DFx = DF if len(layers) > 1 else DF1
+    pops = 0
+    while pq:
+        f, gc, st = heapq.heappop(pq)
+        if gc > g.get(st, 1e18): continue
+        s, d = divmod(st, 9)
+        if s in dset:
+            path = [s]
+            while st in prev: st = prev[st]; path.append(st // 9)
+            return path[::-1]
+        pops += 1
+        if pops > 2000000: return None
+        L, c = divmod(s, N); i, j = c % NX, c // NX
+        pa = pax[L][c]
+        for nd in range(8):
+            if d != 8:
+                t = abs(nd-d); t = min(t, 8-t)
+                if t > 1: continue
+            di, dj = DIRS[nd]; ii, jj = i+di, j+dj
+            if not (bi0 <= ii <= bi1 and bj0 <= jj <= bj1): continue
+            cc = jj*NX+ii; t_ = L*N+cc
+            if blk[L][cc]:
+                if t_ not in dset: continue
+                ax2 = pax[L][cc]          # 压线进入终点焊盘：只能沿焊盘长轴、不能斜进
+                if nd % 2 or (ax2 == 1 and nd % 4 != 0) or (ax2 == 2 and nd % 4 != 2): continue
+            if nd % 2 and blk[L][j*NX+ii] and blk[L][jj*NX+i]: continue
+            cost = DFx[L][nd]
+            if d != 8 and nd != d:
+                if zone[L][c] and not pa: continue      # 出线走廊里不拐弯（拐点会随平移偏掉）
+                cost += turn
+            pb = pax[L][cc]
+            if (pa and not pb) or (pb and not pa):          # 出焊盘 / 进焊盘：沿长轴
+                ax_ = pa or pb
+                if (ax_ == 1 and nd % 4 != 0) or (ax_ == 2 and nd % 4 != 2) or (ax_ == 3 and nd % 2): cost += side
+            if soft is not None and soft[L][cc] >= 0: cost += rcost
+            ns = t_*9+nd; ng = gc+cost
+            if ng < g.get(ns, 1e18): g[ns] = ng; prev[ns] = st; heapq.heappush(pq, (ng+h(cc), ng, ns))
+        if allow_via and not vb[c] and not blk[1-L][c] and (1-L) in layers:   # 换层后的落点也要按线宽检查
+            ns = ((1-L)*N+c)*9+8; ng = gc+vcost
+            if ng < g.get(ns, 1e18): g[ns] = ng; prev[ns] = st; heapq.heappush(pq, (ng+h(c), ng, ns))
+    return None
+
+# ---------- 路径 → 线段和过孔（端点吸到焊盘中心） ----------
+def cxy(c): return (XS[c % NX], YS[c // NX])
+def in_pad(pt, p, tol=1e-6): return abs(pt[0]-p['x']) <= p['w']/2+tol and abs(pt[1]-p['y']) <= p['h']/2+tol
+def simplify(pts):
+    out = [pts[0]]
+    for k in range(1, len(pts)-1):
+        a, b, c = out[-1], pts[k], pts[k+1]
+        if abs((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])) > 1e-9: out.append(b)
+    if len(pts) > 1: out.append(pts[-1])
+    return out
+def isect(p, d, q, e):
+    den = d[0]*e[1]-d[1]*e[0]
+    if abs(den) < 1e-12: return None
+    t = ((q[0]-p[0])*e[1]-(q[1]-p[1])*e[0])/den
+    return (p[0]+t*d[0], p[1]+t*d[1])
+def snap(pts, p):
+    """线端点吸到焊盘中心（只动出线走廊里的部分，走廊之外寻路时检查过的点一概不动）：
+    - 沿长轴出线、和中心线有偏移：在焊盘外 0.2 mm 处用一个 45° 小错位并回原线；出线段太短时把它整段平移到中心线
+    - 斜着进出：端点留在寻路检查过的焊盘内格子上"""
+    k = 0
+    while k < len(pts) and in_pad(pts[k], p): k += 1
+    if k == 0 or k == len(pts): return pts
+    pts = pts[k-1:]
+    C = (p['x'], p['y']); d = (pts[1][0]-pts[0][0], pts[1][1]-pts[0][1]); L2 = d[0]**2+d[1]**2
+    along = (abs(d[1]) < 1e-9 and p['w'] >= p['h']) or (abs(d[0]) < 1e-9 and p['h'] >= p['w'])
+    if L2 == 0 or not along: return pts
+    Ld = math.sqrt(L2); u = (d[0]/Ld, d[1]/Ld)
+    off = (pts[0][0]-C[0])*(-u[1])+(pts[0][1]-C[1])*u[0]          # 原线相对中心线的偏移（带符号）
+    if abs(off) < 1e-6: pts[0] = C; return pts
+    if abs(off) > G/2+1e-6:        # 宽焊盘上从偏心的一列出线（不在出线走廊里）：只把端点沿原线伸到焊盘中心那一排
+        t = (C[0]-pts[0][0])*u[0]+(C[1]-pts[0][1])*u[1]
+        pts[0] = (pts[0][0]+u[0]*t, pts[0][1]+u[1]*t); return pts
+    half = p['h']/2 if abs(u[0]) < 1e-9 else p['w']/2
+    ext = half+0.2; reach = (pts[1][0]-C[0])*u[0]+(pts[1][1]-C[1])*u[1]
+    if reach > ext+abs(off)+0.05:
+        A = (C[0]+u[0]*ext, C[1]+u[1]*ext)
+        B = (A[0]+u[0]*abs(off)-u[1]*off, A[1]+u[1]*abs(off)+u[0]*off)
+        return [C, A, B]+pts[1:]
+    if len(pts) > 2:
+        q = isect(C, d, pts[1], (pts[2][0]-pts[1][0], pts[2][1]-pts[1][1]))
+        if q is not None and math.dist(q, pts[1]) <= 1.5*G: pts[1] = q; pts[0] = C
+    return pts
+def to_geom(path, n, w, mypads):
+    runs = [[path[0]]]
+    for u, v in zip(path, path[1:]):
+        if u // N != v // N: runs.append([v])
+        else: runs[-1].append(v)
+    segs, vias = [], []
+    for ri, run in enumerate(runs):
+        L = run[0] // N
+        pts = simplify([cxy(c % N) for c in run])
+        for p in mypads:
+            if L in p['lays'] and in_pad(pts[0], p): pts = snap(pts, p); break
+        pts = pts[::-1]
+        for p in mypads:
+            if L in p['lays'] and in_pad(pts[0], p): pts = snap(pts, p); break
+        pts = pts[::-1]
+        small = [p for p in mypads if L in p['lays'] and min(p['w'], p['h']) < w-1e-6]
+        nw = max(P['sig_w'], min([w]+[min(p['w'], p['h']) for p in small]))
+        def innz(q): return any(math.hypot(max(abs(q[0]-p['x'])-p['w']/2, 0), max(abs(q[1]-p['y'])-p['h']/2, 0)) < 1.0+G for p in small)
+        for a, b in zip(pts, pts[1:]):
+            ln = math.dist(a, b)
+            if ln < 1e-6: continue
+            if not small: segs.append(dict(k='seg', net=n, lays=(L,), a=a, b=b, hw=w/2, lock=ncls(nets[n]) < 2)); continue
+            K = max(1, int(ln/0.05)); fl = [innz((a[0]+(b[0]-a[0])*t/K, a[1]+(b[1]-a[1])*t/K)) for t in range(K+1)]
+            st_ = 0                    # 粗线接细脚：细焊盘 1 mm 内的部分收细（和障碍图的收细区一致）
+            for t in range(1, K+2):
+                if t == K+1 or fl[t] != fl[st_]:
+                    e = min(t, K)
+                    pa_ = (a[0]+(b[0]-a[0])*st_/K, a[1]+(b[1]-a[1])*st_/K); pb_ = (a[0]+(b[0]-a[0])*e/K, a[1]+(b[1]-a[1])*e/K)
+                    if math.dist(pa_, pb_) > 1e-6:
+                        segs.append(dict(k='seg', net=n, lays=(L,), a=pa_, b=pb_, hw=(nw if fl[st_] else w)/2, lock=ncls(nets[n]) < 2))
+                    st_ = e
+        if ri < len(runs)-1: vias.append(dict(k='via', net=n, lays=(0, 1), cx=pts[-1][0], cy=pts[-1][1], r=RV, lock=ncls(nets[n]) < 2))
+    return segs, vias
+
+# ---------- 本地间距检查（第 2e 条） ----------
+def shp(o):
+    if 'g' not in o:
+        if o['k'] == 'pad': o['g'] = box(o['cx']-o['hw'], o['cy']-o['hh'], o['cx']+o['hw'], o['cy']+o['hh'])
+        elif o['k'] == 'seg': o['g'] = LineString([o['a'], o['b']]).buffer(o['hw'], 8) if o['a'] != o['b'] else Point(o['a']).buffer(o['hw'], 8)
+        else: o['g'] = Point(o['cx'], o['cy']).buffer(o['r'], 16)
+    return o['g']
+def drc(new, pool):
+    bad = []
+    for a in new:
+        ga = shp(a); ax0, ay0, ax1, ay1 = ga.bounds
+        for b in pool:
+            if b is a or b['net'] == a['net'] and a['net'] >= 0: continue
+            if not set(a['lays']) & set(b['lays']): continue
+            gb = shp(b); bx0_, by0_, bx1_, by1_ = gb.bounds
+            if bx0_ > ax1+CL or bx1_ < ax0-CL or by0_ > ay1+CL or by1_ < ay0-CL: continue
+            dd = ga.distance(gb)
+            if dd < CL-0.005: bad.append((a, b, dd))
+    return bad
+
+# ---------- 主循环 ----------
+padcells = collections.defaultdict(list)   # 网络 → [(焊盘, 格集合)]
+for p in pads:
+    if p['net'] not in nid or p['net'] in SKIP: continue
+    i0, i1 = int((p['x']-p['w']/2-x0)/G), int((p['x']+p['w']/2-x0)/G)
+    j0, j1 = int((p['y']-p['h']/2-y0)/G), int((p['y']+p['h']/2-y0)/G)
+    cells = {L*N+j*NX+i for L in p['lays'] for j in range(j0, j1+1) for i in range(i0, i1+1)
+             if 0 <= i < NX and 0 <= j < NY and in_pad((XS[i], YS[j]), p)}
+    if not cells:
+        i, j = int((p['x']-x0)/G), int((p['y']-y0)/G); cells = {L*N+j*NX+i for L in p['lays']}
+    padcells[nid[p['net']]].append((p, cells))
+ONLY = opt.get('only'); NETS = set(opt['nets'].split(',')) if opt.get('nets') else None
+todo = [n for n, ps in padcells.items() if len(ps) >= 2
+        and (ONLY is None or ['diff', 'power', 'signal'][ncls(nets[n])] == ONLY) and (NETS is None or nets[n] in NETS)]
+mstlen = lambda n: sum(math.dist((a['x'], a['y']), (b['x'], b['y'])) for (a, _), (b, _) in zip(padcells[n], padcells[n][1:]))
+todo.sort(key=lambda n: (ncls(nets[n]), mstlen(n)))
+REJ = []
+
+def route_net(n):
+    ps = padcells[n]; w = width(nets[n]); cls = ncls(nets[n])
+    neck = min([w]+[min(p['w'], p['h']) for p, _ in ps]); neck = max(P['sig_w'], neck) if w > P['sig_w'] else w
+    layer_opts = [(0,), (1,), (0, 1)] if cls == 0 else [(0, 1)]   # 差分线先试只走一层，都不通再允许换层（报告里提示）
+    myp = [p for p, _ in ps]
+    for lays in layer_opts:
+        ob = obstacles(n, w/2, neck/2, False)
+        tree = set(ps[0][1]); done = {0}; new = []; nfail = []
+        while len(done) < len(ps):
+            best = min((k for k in range(len(ps)) if k not in done),
+                       key=lambda k: min(math.dist((ps[k][0]['x'], ps[k][0]['y']), (ps[d][0]['x'], ps[d][0]['y'])) for d in done))
+            near = min(done, key=lambda d: math.dist((ps[best][0]['x'], ps[best][0]['y']), (ps[d][0]['x'], ps[d][0]['y'])))
+            a, b = ps[near][0], ps[best][0]
+            path = None
+            for mg in (3, 10, 1e9):
+                bb_ = (int((min(a['x'], b['x'])-mg-x0)/G), int((min(a['y'], b['y'])-mg-y0)/G),
+                       int((max(a['x'], b['x'])+mg-x0)/G), int((max(a['y'], b['y'])+mg-y0)/G))
+                bb_ = (max(0, bb_[0]), max(0, bb_[1]), min(NX-1, bb_[2]), min(NY-1, bb_[3]))
+                path = astar(tree, ps[best][1], ob, lays, len(lays) > 1, bb_)
+                if path: break
+            if path:
+                sg, vs = to_geom(path, n, w, myp)
+                bad = drc(sg+vs, objs)
+                if bad and '--debug' in sys.argv:
+                    a_, b_, dd_ = bad[0]
+                    print('  [调试] 新段', a_['k'], [round(v, 3) for v in (a_.get('a', (0, 0))+a_.get('b', (0, 0)))], 'hw', round(a_.get('hw', 0), 3),
+                          '撞', desc(b_), [round(v, 3) for v in (b_.get('a', (0, 0))+b_.get('b', (0, 0)))] if b_['k'] == 'seg' else (round(b_['cx'], 3), round(b_['cy'], 3)), 'hw', round(b_.get('hw', 0), 3), 'd', round(dd_, 3))
+                    for c in path:
+                        L_, cc_ = divmod(c, N); q = (XS[cc_ % NX], YS[cc_ // NX])
+                        if shp(b_).distance(Point(q)) < 1.0: print('    格', L_, round(q[0], 2), round(q[1], 2), '挡', ob[0][L_][cc_], '走廊', ob[2][L_][cc_], '收细', ob[5][L_][cc_], '离对象', round(shp(b_).distance(Point(q)), 3))
+                if bad: path = None; nfail.append((a, b, f"间距不足 {bad[0][2]:.3f} mm（{desc(bad[0][1])}）")); REJ.extend(sg+vs)
+                else:
+                    new += sg+vs; objs.extend(sg+vs); tree |= set(path) | ps[best][1]
+            else:
+                nfail.append((a, b, '找不到路'))
+            done.add(best)
+            if not path: tree |= ps[best][1]
+        if not nfail or lays == layer_opts[-1]: return new, nfail
+        for o in new: objs.remove(o)     # 差分线：顶层不通，整对换到底层再试
+    return new, nfail
+
+def desc(o):
+    if o['k'] == 'pad': return f"{o['pad']['ref']}.{o['pad']['num']}"
+    return f"{nets[o['net']] if o['net'] >= 0 else '无网络'} 的{'线' if o['k'] == 'seg' else '孔'}"
+
+def blockers(n, a_cells, b_cells):
+    """软模式再找一次路，返回挡路的一般信号网络"""
+    w = width(nets[n]); ob = obstacles(n, w/2, w/2, True)
+    path = astar(a_cells, b_cells, ob, (0, 1), True, (0, 0, NX-1, NY-1))
+    if not path: return set()
+    soft = ob[4]
+    return {soft[c // N][c % N] for c in path if soft[c // N][c % N] >= 0}
+
+BASE = list(objs)
+def run_pass(order):
+    global queue, rips, fails, routed
+    objs[:] = BASE; queue = collections.deque(order); rips = collections.Counter(); fails = {}; routed = {}
+    while queue:
+        n = queue.popleft()
+        new, nf = route_net(n)
+        routed[n] = new
+        if nf and ncls(nets[n]) == 2 or nf and ncls(nets[n]) == 1:
+            # 拆掉挡路的一般信号线，重布本网
+            ps = padcells[n]
+            a_cells = set().union(*[c for _, c in ps[:1]]) | {L*N+int((o['a'][1]-y0)/G)*NX+int((o['a'][0]-x0)/G) for o in new if o['k'] == 'seg' for L in o['lays']}
+            b_cells = set().union(*[c for p, c in ps if any(p is f[1] for f in nf)]) or ps[-1][1]
+            bl = {m for m in blockers(n, a_cells, b_cells) if rips[m] < 2 and m != n}
+            if bl:
+                for m in bl:
+                    for o in routed.pop(m, []):
+                        if o in objs: objs.remove(o)
+                    rips[m] += 1; queue.append(m)
+                for o in new:
+                    if o in objs: objs.remove(o)
+                new, nf = route_net(n); routed[n] = new
+        if nf: fails[n] = nf
+        else: fails.pop(n, None)
+        print(f"  {nets[n]:<16} {'差分' if ncls(nets[n]) == 0 else '电源' if ncls(nets[n]) == 1 else '信号'}  "
+              f"{'✔' if not nf else '✘ ' + '; '.join(f'{a['ref']}.{a['num']}→{b['ref']}.{b['num']} {why}' for a, b, why in nf)}", flush=True)
+    return fails
+
+# 多遍：布不通就整板重来，上一遍布不通的网络排到同类最前（差分 → 电源 → 信号 的大顺序不变），取布不通最少的一遍
+PASSES = int(opt.get('passes', 3)); best = None; order = list(todo)
+for pi in range(PASSES):
+    print(f"第 {pi+1} 遍", flush=True)
+    f_ = run_pass(order)
+    nf_ = sum(len(v) for v in f_.values())
+    if best is None or nf_ < best[0]: best = (nf_, list(objs), dict(f_), pi+1)
+    if not nf_: break
+    order = sorted(order, key=lambda n: (ncls(nets[n]), n not in f_, mstlen(n)))
+objs[:] = best[1]; fails = best[2]
+print(f"取第 {best[3]} 遍（布不通 {best[0]}）")
+
+# ---------- 结果 ----------
+NEW = [o for o in objs if o['k'] != 'pad' and not o.get('old')]
+SEG = [o for o in NEW if o['k'] == 'seg']; VIA = [o for o in NEW if o['k'] == 'via']
+final_bad = drc(NEW, objs)
+def dir_share(segs):
+    c = collections.Counter()
+    for o in segs:
+        (ax, ay), (bx, by) = o['a'], o['b']; ln = math.dist(o['a'], o['b'])
+        c['横' if abs(by-ay) < 1e-6 else '竖' if abs(bx-ax) < 1e-6 else '斜'] += ln
+    t = sum(c.values()) or 1
+    return {k: round(v/t, 2) for k, v in c.items()}
+lens = [sum(math.dist(o['a'], o['b']) for o in SEG if o['lays'][0] == L) for L in (0, 1)]
+vpn = collections.Counter(nets[o['net']] for o in VIA)
+sig_vmax = max([v for k, v in vpn.items() if ncls(k) == 2] or [0])
+nconn = sum(len(padcells[n])-1 for n in todo)
+res = dict(tier=TIER, grid=G, rules=P, nets=len(todo), conns=nconn,
+           fails=[f"{nets[n]}: {a['ref']}.{a['num']} → {b['ref']}.{b['num']} {why}" for n, nf in fails.items() for a, b, why in nf],
+           drc=[f"{desc(a)} ↔ {desc(b)} {d:.3f} mm" for a, b, d in final_bad],
+           len_top=round(lens[0]), len_bot=round(lens[1]), bot_share=round(lens[1]/max(1e-9, sum(lens)), 2),
+           vias=len(VIA), sig_vias_max=sig_vmax, vias_per_net=dict(vpn.most_common()),
+           dir_top=dir_share([o for o in SEG if o['lays'][0] == 0]), dir_bot=dir_share([o for o in SEG if o['lays'][0] == 1]),
+           keepouts=[k for k, _, _ in keepouts], seconds=round(time.time()-t0),
+           segments=[[o['lays'][0]+1, nets[o['net']], *[round(v/M, 3) for v in (*o['a'], *o['b'])], round(o['hw']*2/M, 3)] for o in SEG],
+           via_list=[[nets[o['net']], round(o['cx']/M, 3), round(o['cy']/M, 3), round(P['via_d']/M, 3), round(P['via_h']/M, 3)] for o in VIA])
+# 提示：要人看的地方（和第 1 层同一套等级）
+notes = []
+for f in res['fails']: notes.append(('P0', '布不通', f))
+for k, v in vpn.items():
+    if ncls(k) == 2 and v > 5: notes.append(('P1', '打孔多', f"{k} 打了 {v} 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）"))
+    if ncls(k) == 0 and v: notes.append(('P1', '差分换层', f"{k} 单层布不通，换了 {v} 次层"))
+for f in res['drc']: notes.append(('P0', '间距', f))
+res['notes'] = notes
+# 和板上原有走线比（复现考试）
+if r['lines']:
+    rl = [sum(math.hypot(l[4]-l[2], l[5]-l[3])*M for l in r['lines'] if l[0] == L) for L in (1, 2)]
+    sv = sum(1 for v in r['vias'] if (v[0] or '') not in SKIP)
+    res['real'] = dict(len_top=round(rl[0]), len_bot=round(rl[1]), bot_share=round(rl[1]/max(1e-9, sum(rl)), 2), sig_vias=sv)
+json.dump(res, open(OUT+'.json', 'w'), ensure_ascii=False, indent=1)
+with open(OUT+'-报告.md', 'w') as fp:
+    fp.write(f"# 布线生成报告（{TIER} 档）\n\n")
+    fp.write(f"- 网络 {len(todo)}，连接 {nconn}，布通 {nconn-len(res['fails'])}（{(nconn-len(res['fails']))/max(1, nconn):.0%}），本地间距问题 {len(res['drc'])}\n")
+    fp.write(f"- 线长 顶 {lens[0]:.0f} / 底 {lens[1]:.0f} mm（底层 {res['bot_share']:.0%}），过孔 {len(VIA)}（不含地）\n")
+    fp.write(f"- 方向：顶层 {res['dir_top']}，底层 {res['dir_bot']}\n")
+    if 'real' in res: fp.write(f"- 原板实际：线长 顶 {res['real']['len_top']} / 底 {res['real']['len_bot']} mm（底层 {res['real']['bot_share']:.0%}），非地过孔 {res['real']['sig_vias']}\n")
+    fp.write("\n| 等级 | 类型 | 内容 |\n|---|---|---|\n")
+    for lv, k, m in notes: fp.write(f"| {lv} | {k} | {m} |\n")
+    if not notes: fp.write("| OK | — | 全部布通，没有要人看的地方 |\n")
+print(f"\n== 布线结果（{TIER} 档，网格 {G} mm，{time.time()-t0:.0f}s）==")
+print(f"网络 {len(todo)}，连接 {nconn}，布不通 {len(res['fails'])}，本地间距问题 {len(res['drc'])}")
+print(f"线长 顶 {lens[0]:.0f} / 底 {lens[1]:.0f} mm（底层 {res['bot_share']:.0%}），过孔 {len(VIA)}，信号网最多 {sig_vmax} 孔")
+print(f"方向：顶层 {res['dir_top']}，底层 {res['dir_bot']}")
+for f in res['fails'][:20]: print('  布不通:', f)
+for f in res['drc'][:20]: print('  间距:', f)
+for lv, k, m in notes:
+    if k == '打孔多' or k == '差分换层': print(f'  {lv} {k}: {m}')
+if 'real' in res: print(f"原板实际：线长 顶 {res['real']['len_top']} / 底 {res['real']['len_bot']} mm（底层 {res['real']['bot_share']:.0%}），非地过孔 {res['real']['sig_vias']}")
+
+# ---------- 出图 ----------
+import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle, Circle
+fig, ax = plt.subplots(figsize=(13, 13*(by1-by0)/(bx1-bx0))); ax.set_facecolor('#111')
+for gg in getattr(outline, 'geoms', [outline]):
+    xs, ys = gg.exterior.xy; ax.plot(xs, ys, color='gold', lw=.8)
+for nm, lays, gg in keepouts:
+    xs, ys = gg.exterior.xy; ax.fill(xs, ys, color='#0f0' if lays == (0, 1) else '#09f', alpha=.12)
+for p in pads:
+    ax.add_patch(Rectangle((p['x']-p['w']/2, p['y']-p['h']/2), p['w'], p['h'], fc='#999' if 0 in p['lays'] else '#557', ec='none', alpha=.7))
+for o in sorted(SEG, key=lambda o: -o['lays'][0]):
+    ax.plot([o['a'][0], o['b'][0]], [o['a'][1], o['b'][1]], color=('#e33', '#39f')[o['lays'][0]], lw=max(.6, o['hw']*2*5), alpha=.85, solid_capstyle='round')
+for o in VIA: ax.add_patch(Circle((o['cx'], o['cy']), RV, fc='#fd0', ec='none'))
+for n, nf in fails.items():
+    for a, b, _ in nf: ax.plot([a['x'], b['x']], [a['y'], b['y']], color='magenta', lw=1.5, ls='--')
+for o in REJ:
+    if o['k'] == 'seg': ax.plot([o['a'][0], o['b'][0]], [o['a'][1], o['b'][1]], color='#f0f', lw=max(.6, o['hw']*2*5), alpha=.6)
+for a, b, d in final_bad:
+    g_ = shp(a); ax.plot(g_.centroid.x, g_.centroid.y, 'wx', ms=10)
+ax.set_aspect('equal')
+if opt.get('zoom'):
+    z = [float(v) for v in opt['zoom'].split(',')]; ax.set_xlim(z[0], z[2]); ax.set_ylim(z[1], z[3])
+ax.set_title(f"布线生成 {TIER} 档：红=顶层 蓝=底层 黄=过孔 紫虚线=布不通 白×=间距问题  底层 {res['bot_share']:.0%} 过孔 {len(VIA)}", color='w', fontname='PingFang SC')
+plt.savefig(OUT+'.png', dpi=120, bbox_inches='tight', facecolor='#111')
+
+# ---------- 写入 EDA（第 2e 条：本地检查不过就不写，判断在这里，不靠命令拼接） ----------
+js = ["const want=%s;" % json.dumps(r['doc'].get('uuid')),
+      "const cur=await eda.dmt_SelectControl.getCurrentDocumentInfo();",
+      "if(!cur||cur.uuid!==want) return {ok:false,why:'当前打开的不是导出时那块 PCB',cur:cur&&cur.uuid};",
+      "const nLines=(await eda.pcb_PrimitiveLine.getAll()).length, nVias=(await eda.pcb_PrimitiveVia.getAll()).length;",
+      "if(nLines!==%d||nVias!==%d) return {ok:false,why:'板上的线/孔和导出时不一致，先重新导出',nLines,nVias};" % (len(r['lines']), len(r['vias'])),
+      "const S=%s, V=%s; let ns=0, nv=0;" % (json.dumps(res['segments']), json.dumps(res['via_list'])),
+      "for(const s of S){ if(await eda.pcb_PrimitiveLine.create(s[1],s[0],s[2],s[3],s[4],s[5],s[6],false)) ns++; }",
+      "for(const v of V){ if(await eda.pcb_PrimitiveVia.create(v[0],v[1],v[2],v[4],v[3])) nv++; }",
+      "return {ok:true,lines:ns,vias:nv};"]
+open(OUT+'-写入.js', 'w').write('\n'.join(js))
+if '--write' in sys.argv:
+    if res['drc']: sys.exit(f"本地间距检查有 {len(res['drc'])} 处问题，不写入 EDA")
+    if r['lines'] and '--keep' not in sys.argv: sys.exit("板上已有走线，但这次没加 --keep（没把它们当障碍），不写入 EDA")
+    out = subprocess.run(['zsh', str(pathlib.Path(__file__).parent/'eda.sh'), OUT+'-写入.js'], capture_output=True, text=True).stdout
+    print('写入 EDA：', out.strip())

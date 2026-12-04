@@ -49,7 +49,8 @@
 | 被圈住检查 `coarse_route.py --seq`（R1-4） | v0.1，能查出 V1.1 第 26 步的 I2C 多次打孔 |
 | R1-8 分区（天线净空、开关节点远离敏感电路） | v0.1 |
 | **第 1 层总入口 `layer1_check.py`** | 一条命令跑完 R1-1…R1-9，给出“能否进入布线”；**第 1 层完成** |
-| 原理图生成、布局、布线生成 | 未开始 |
+| **布线生成 `route_gen.py`（第 2 层）** | v0.1：顶竖底横、135° 拐角、出线走廊对准焊盘中心、本地间距检查后才写入。V1.1 定稿布通 97%，寻呼机布通 104/107，本地间距问题 0 |
+| 原理图生成、布局 | 未开始 |
 
 完整目标和验收标准见 [目标验收表.md](目标验收表.md)。
 
@@ -65,6 +66,7 @@
 | `脚本/` | EDA 桥接、数据导出、统计、出图、检查工具 |
 | `好板数据/` | 分析截图；作者自己的 V1.1 板子数据（`xiaozhike-v1.1.json`） |
 | `粗布结果/` | 粗布输出图和数据 |
+| `布线结果/` | 布线生成器的输出图、数据、报告和 EDA 写入脚本 |
 | `测试/run_tests.py` | 可运行的测试案例 |
 | `资料/` | 立项前的 V1.1 实战经验总结 |
 
@@ -89,6 +91,7 @@ python 脚本/cross_all.py 好板数据/xiaozhike-v1.1.json --remap=粗布结果
 python 脚本/coarse_route.py 好板数据/xiaozhike-v1.1.json out/v11 --tier=low                 # 粗布，出 out/v11.png
 python 脚本/bundle_pcb.py 好板数据/xiaozhike-v1.1.json                                     # 斜线、成束统计
 python 脚本/layout_checks.py 好板数据/xiaozhike-v1.1-初版布局.json --tier=low                # 开关回路、扇出预留、扇出顺序
+python 脚本/route_gen.py 好板数据/xiaozhike-v1.1.json out/v11-布线 --tier=low                # 第 2 层：从零布线，出图和报告（加 --write 才写入 EDA）
 ```
 
 ## 怎么接入嘉立创 EDA

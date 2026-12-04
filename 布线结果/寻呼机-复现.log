@@ -1,0 +1,156 @@
+第 1 遍
+  4G_USB_D+        差分  ✔
+  4G_USB_D-        差分  ✔
+  MCU_USB_D-       差分  ✔
+  MCU_USB_D+       差分  ✘ U5.14→USB1.8 找不到路; USB1.8→USB1.6 找不到路
+  VBAT             电源  ✔
+  USB5V            电源  ✘ USB2.2→USB2.11 间距不足 0.193 mm（USB2.10）; USB2.11→USB1.2 间距不足 0.193 mm（USB2.10）
+  +3.9V            电源  ✔
+  +5V              电源  ✔
+  $1N20            信号  ✔
+  $1N22            信号  ✔
+  $1N45            信号  ✔
+  $1N140           信号  ✔
+  LEDK             信号  ✔
+  $1N65            信号  ✘ R12.2→USB1.4 找不到路
+  $1N167           信号  ✔
+  LET_ANT          信号  ✔
+  $1N88            信号  ✔
+  $1N67            信号  ✘ R11.2→USB1.10 找不到路
+  $1N44            信号  ✔
+  $1N138           信号  ✔
+  USIM0_CLK        信号  ✔
+  $1N35            信号  ✔
+  USIM0_DATA       信号  ✔
+  $1N7             信号  ✔
+  $1N19            信号  ✔
+  USIM0_RESET      信号  ✔
+  $1N17            信号  ✔
+  $1N32            信号  ✔
+  USIM0_PWR        信号  ✔
+  $1N37            信号  ✔
+  LTE_BOOT         信号  ✔
+  MCU_BOOT         信号  ✔
+  LTE_RST          信号  ✔
+  MCU_RST          信号  ✔
+  LCD_CS           信号  ✔
+  LCD_MOSI         信号  ✔
+  MCU_TX           信号  ✔
+  MCU_RX           信号  ✔
+  LCD_SCK          信号  ✔
+  BLK              信号  ✔
+  SPK+             信号  ✔
+  3.3V             信号  ✔
+  $1N34            信号  ✔
+  $1N36            信号  ✔
+  $1N33            信号  ✔
+  BT_LIFT          信号  ✔
+  BT_MID           信号  ✔
+  BT_RIGHT         信号  ✔
+第 2 遍
+  MCU_USB_D+       差分  ✔
+  4G_USB_D+        差分  ✔
+  4G_USB_D-        差分  ✔
+  MCU_USB_D-       差分  ✔
+  USB5V            电源  ✘ USB2.2→USB2.11 间距不足 0.193 mm（USB2.10）
+  VBAT             电源  ✔
+  +3.9V            电源  ✔
+  +5V              电源  ✔
+  $1N65            信号  ✘ R12.2→USB1.4 找不到路
+  $1N67            信号  ✘ R11.2→USB1.10 找不到路
+  $1N20            信号  ✔
+  $1N22            信号  ✔
+  $1N45            信号  ✔
+  $1N140           信号  ✔
+  LEDK             信号  ✔
+  $1N167           信号  ✔
+  LET_ANT          信号  ✔
+  $1N88            信号  ✔
+  $1N44            信号  ✔
+  $1N138           信号  ✔
+  USIM0_CLK        信号  ✔
+  $1N35            信号  ✔
+  USIM0_DATA       信号  ✔
+  $1N7             信号  ✔
+  $1N19            信号  ✔
+  USIM0_RESET      信号  ✔
+  $1N17            信号  ✔
+  $1N32            信号  ✔
+  USIM0_PWR        信号  ✔
+  $1N37            信号  ✔
+  LTE_BOOT         信号  ✔
+  MCU_BOOT         信号  ✔
+  LTE_RST          信号  ✔
+  MCU_RST          信号  ✔
+  LCD_CS           信号  ✔
+  LCD_MOSI         信号  ✔
+  MCU_TX           信号  ✔
+  MCU_RX           信号  ✔
+  LCD_SCK          信号  ✔
+  BLK              信号  ✔
+  SPK+             信号  ✔
+  3.3V             信号  ✔
+  $1N34            信号  ✔
+  $1N36            信号  ✔
+  $1N33            信号  ✔
+  BT_LIFT          信号  ✔
+  BT_MID           信号  ✔
+  BT_RIGHT         信号  ✔
+第 3 遍
+  4G_USB_D+        差分  ✔
+  4G_USB_D-        差分  ✔
+  MCU_USB_D-       差分  ✔
+  MCU_USB_D+       差分  ✘ U5.14→USB1.8 找不到路; USB1.8→USB1.6 找不到路
+  USB5V            电源  ✘ USB2.2→USB2.11 间距不足 0.193 mm（USB2.10）; USB2.11→USB1.2 间距不足 0.193 mm（USB2.10）
+  VBAT             电源  ✔
+  +3.9V            电源  ✔
+  +5V              电源  ✔
+  $1N65            信号  ✘ R12.2→USB1.4 找不到路
+  $1N67            信号  ✘ R11.2→USB1.10 找不到路
+  $1N20            信号  ✔
+  $1N22            信号  ✔
+  $1N45            信号  ✔
+  $1N140           信号  ✔
+  LEDK             信号  ✔
+  $1N167           信号  ✔
+  LET_ANT          信号  ✔
+  $1N88            信号  ✔
+  $1N44            信号  ✔
+  $1N138           信号  ✔
+  USIM0_CLK        信号  ✔
+  $1N35            信号  ✔
+  USIM0_DATA       信号  ✔
+  $1N7             信号  ✔
+  $1N19            信号  ✔
+  USIM0_RESET      信号  ✔
+  $1N17            信号  ✔
+  $1N32            信号  ✔
+  USIM0_PWR        信号  ✔
+  $1N37            信号  ✔
+  LTE_BOOT         信号  ✔
+  MCU_BOOT         信号  ✔
+  LTE_RST          信号  ✔
+  MCU_RST          信号  ✔
+  LCD_CS           信号  ✔
+  LCD_MOSI         信号  ✔
+  MCU_TX           信号  ✔
+  MCU_RX           信号  ✔
+  LCD_SCK          信号  ✔
+  BLK              信号  ✔
+  SPK+             信号  ✔
+  3.3V             信号  ✔
+  $1N34            信号  ✔
+  $1N36            信号  ✔
+  $1N33            信号  ✔
+  BT_LIFT          信号  ✔
+  BT_MID           信号  ✔
+  BT_RIGHT         信号  ✔
+取第 2 遍（布不通 3）
+
+== 布线结果（low 档，网格 0.1 mm，217s）==
+网络 48，连接 107，布不通 3，本地间距问题 0
+线长 顶 721 / 底 556 mm（底层 44%），过孔 74，信号网最多 6 孔
+方向：顶层 {'横': 0.21, '斜': 0.08, '竖': 0.71}，底层 {'横': 0.94, '竖': 0.03, '斜': 0.03}
+  布不通: USB5V: USB2.2 → USB2.11 间距不足 0.193 mm（USB2.10）
+  布不通: $1N65: R12.2 → USB1.4 找不到路
+  布不通: $1N67: R11.2 → USB1.10 找不到路

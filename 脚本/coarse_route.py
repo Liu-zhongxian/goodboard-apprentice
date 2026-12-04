@@ -3,7 +3,7 @@
 # 输出：布不通的连接、拥堵热点(R1-2)、绕远的连接和被圈住的器件(R1-4)、过孔数、总线长；以及与实际走线的线长对比。
 # usage: coarse_route.py data.json out_prefix [--tier=high|low] [--grid=mm] [--remap=remap.json] [--iters=8] [--skip=GND,AGND]
 import json, sys, math, heapq, collections, time
-PWRK = ('3V3', 'VDD', 'VBAT', '5V', 'VBUS', '2V8', '1V5', '1V2', 'VCC', 'VIN', 'VOUT', 'VSYS', 'BAT', 'PW_', '3.9V', '3R3', '4R2')
+PWRK = ('3V3', 'VDD', 'VBAT', '5V', 'VBUS', '2V8', '1V5', '1V2', 'VCC', 'VIN', 'VOUT', 'VSYS', 'BAT', 'PW_', '3.9V', '3R3', '4R2', '3.3V', '1.8V', '2.8V', '1.2V', '5.0V')
 from shapely.geometry import Polygon as SPoly, Point
 from shapely.ops import unary_union
 sys.path.insert(0, __file__.rsplit('/', 1)[0])

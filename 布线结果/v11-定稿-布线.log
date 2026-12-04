@@ -1,0 +1,185 @@
+第 1 遍
+  USB_DP           差分  ✔
+  USB_DN           差分  ✘ J11.B7→J11.A7 找不到路
+  IP_SW            电源  ✔
+  KEY_SW           电源  ✔
+  BAT_ADC          电源  ✔
+  IP_BATS          电源  ✔
+  CAM_1V2          电源  ✔
+  CAM_2V8          电源  ✔
+  VBUS             电源  ✔
+  +5V              电源  ✔
+  VBAT             电源  ✔
+  +3V3             电源  ✔
+  IP_SNB           信号  ✔
+  CC2              信号  ✔
+  TPS_L1           信号  ✔
+  TPS_L2           信号  ✔
+  ESP_BOOT         信号  ✔
+  CC1              信号  ✔
+  CAM_D4           信号  ✔
+  CAM_PCLK         信号  ✔
+  CAM_D0           信号  ✔
+  CAM_D5           信号  ✔
+  CAM_D6           信号  ✔
+  CAM_D3           信号  ✔
+  CAM_XCLK         信号  ✔
+  CAM_HREF         信号  ✔
+  CAM_D7           信号  ✘ U1.18→J10.12 找不到路
+  CAM_VSYNC        信号  ✔
+  PWR_KEY          信号  ✔
+  TPS_EN           信号  ✘ SW4.2→U4.12 找不到路
+  CAM_RST          信号  ✔
+  CAM_D1           信号  ✔
+  CAM_D2           信号  ✔
+  CAM_PWDN         信号  ✔
+  IR_R             信号  ✔
+  TOUCH            信号  ✔
+  IR_L             信号  ✔
+  AMP_DIN          信号  ✔
+  MIC_WS           信号  ✔
+  SERVO_PAN        信号  ✔
+  SERVO_TILT       信号  ✔
+  MIC_SCK          信号  ✔
+  AMP_BCLK         信号  ✔
+  IO40             信号  ✔
+  MIC_SD           信号  ✔
+  IO41             信号  ✔
+  ESP_EN           信号  ✔
+  AMP_LRC          信号  ✔
+  I2C_SCL          信号  ✔
+  I2C_SDA          信号  ✔
+  CAM_PCLK         信号  ✘ U1.22→J10.17 找不到路
+  CAM_D0           信号  ✔
+  CAM_D6           信号  ✔
+  CAM_HREF         信号  ✔
+  CAM_VSYNC        信号  ✔
+  CAM_D5           信号  ✔
+  CAM_D0           信号  ✔
+第 2 遍
+  USB_DN           差分  ✔
+  USB_DP           差分  ✘ J11.A6→J11.B6 找不到路
+  IP_SW            电源  ✔
+  KEY_SW           电源  ✔
+  BAT_ADC          电源  ✔
+  IP_BATS          电源  ✔
+  CAM_1V2          电源  ✔
+  CAM_2V8          电源  ✔
+  VBUS             电源  ✔
+  +5V              电源  ✔
+  VBAT             电源  ✔
+  +3V3             电源  ✔
+  CAM_PCLK         信号  ✔
+  CAM_D7           信号  ✘ U1.18→J10.12 找不到路
+  TPS_EN           信号  ✘ SW4.2→U4.12 找不到路
+  IP_SNB           信号  ✔
+  CC2              信号  ✔
+  TPS_L1           信号  ✔
+  TPS_L2           信号  ✔
+  ESP_BOOT         信号  ✔
+  CC1              信号  ✘ J11.A5→R9.1 找不到路
+  CAM_D4           信号  ✔
+  CAM_D0           信号  ✔
+  CAM_D5           信号  ✔
+  CAM_D6           信号  ✔
+  CAM_D3           信号  ✔
+  CAM_XCLK         信号  ✘ U1.19→J10.13 找不到路
+  CAM_HREF         信号  ✔
+  CAM_VSYNC        信号  ✔
+  PWR_KEY          信号  ✔
+  CAM_RST          信号  ✔
+  CAM_D1           信号  ✔
+  CAM_D2           信号  ✔
+  CAM_PWDN         信号  ✔
+  IR_R             信号  ✔
+  TOUCH            信号  ✔
+  IR_L             信号  ✔
+  AMP_DIN          信号  ✔
+  MIC_WS           信号  ✔
+  SERVO_PAN        信号  ✔
+  SERVO_TILT       信号  ✔
+  MIC_SCK          信号  ✔
+  AMP_BCLK         信号  ✔
+  IO40             信号  ✔
+  MIC_SD           信号  ✔
+  IO41             信号  ✔
+  ESP_EN           信号  ✔
+  AMP_LRC          信号  ✔
+  I2C_SCL          信号  ✘ R4.2→J10.5 找不到路
+  I2C_SDA          信号  ✘ R5.2→J10.3 找不到路; J10.3→U5.3 找不到路
+  CAM_D4           信号  ✔
+  CAM_D6           信号  ✔
+  CAM_D1           信号  ✔
+  CAM_D2           信号  ✔
+  CAM_D1           信号  ✔
+  IO40             信号  ✔
+  CAM_D2           信号  ✘ U1.32→J10.22 找不到路
+  IO40             信号  ✔
+第 3 遍
+  USB_DP           差分  ✔
+  USB_DN           差分  ✘ J11.B7→J11.A7 找不到路
+  IP_SW            电源  ✔
+  KEY_SW           电源  ✔
+  BAT_ADC          电源  ✔
+  IP_BATS          电源  ✔
+  CAM_1V2          电源  ✔
+  CAM_2V8          电源  ✔
+  VBUS             电源  ✔
+  +5V              电源  ✔
+  VBAT             电源  ✔
+  +3V3             电源  ✔
+  CC1              信号  ✔
+  CAM_XCLK         信号  ✔
+  CAM_D7           信号  ✘ U1.18→J10.12 找不到路
+  TPS_EN           信号  ✘ SW4.2→U4.12 找不到路
+  CAM_D2           信号  ✔
+  I2C_SCL          信号  ✔
+  I2C_SDA          信号  ✔
+  IP_SNB           信号  ✔
+  CC2              信号  ✔
+  TPS_L1           信号  ✔
+  TPS_L2           信号  ✔
+  ESP_BOOT         信号  ✔
+  CAM_D4           信号  ✔
+  CAM_PCLK         信号  ✔
+  CAM_D0           信号  ✔
+  CAM_D5           信号  ✔
+  CAM_D6           信号  ✔
+  CAM_D3           信号  ✔
+  CAM_HREF         信号  ✔
+  CAM_VSYNC        信号  ✔
+  PWR_KEY          信号  ✔
+  CAM_RST          信号  ✔
+  CAM_D1           信号  ✔
+  CAM_PWDN         信号  ✔
+  IR_R             信号  ✔
+  TOUCH            信号  ✔
+  IR_L             信号  ✔
+  AMP_DIN          信号  ✔
+  MIC_WS           信号  ✔
+  SERVO_PAN        信号  ✔
+  SERVO_TILT       信号  ✔
+  MIC_SCK          信号  ✔
+  AMP_BCLK         信号  ✔
+  IO40             信号  ✔
+  MIC_SD           信号  ✔
+  IO41             信号  ✔
+  ESP_EN           信号  ✔
+  AMP_LRC          信号  ✔
+  CAM_PCLK         信号  ✔
+  CAM_D0           信号  ✔
+  I2C_SDA          信号  ✔
+取第 3 遍（布不通 3）
+
+== 布线结果（low 档，网格 0.1 mm，446s）==
+网络 50，连接 120，布不通 3，本地间距问题 0
+线长 顶 678 / 底 871 mm（底层 56%），过孔 105，信号网最多 11 孔
+方向：顶层 {'竖': 0.79, '斜': 0.12, '横': 0.08}，底层 {'横': 0.88, '竖': 0.03, '斜': 0.09}
+  布不通: USB_DN: J11.B7 → J11.A7 找不到路
+  布不通: CAM_D7: U1.18 → J10.12 找不到路
+  布不通: TPS_EN: SW4.2 → U4.12 找不到路
+  P1 差分换层: USB_DN 单层布不通，换了 2 次层
+  P1 打孔多: I2C_SCL 打了 8 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）
+  P1 打孔多: CAM_PWDN 打了 7 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）
+  P1 打孔多: I2C_SDA 打了 11 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）
+原板实际：线长 顶 1603 / 底 163 mm（底层 9%），非地过孔 56

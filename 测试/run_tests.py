@@ -175,6 +175,26 @@ def _():
         out.append(f"{k} 粗布 {cs:.0%} / 实物 {rs:.0%}")
     return "；".join(out)
 
+@case("T16 第 2 层布线生成：V1.1 定稿布局从零布线，布通 ≥ 95%、本地间距 0、低密度档顶竖底横")
+def _():
+    run(S/'route_gen.py', V11, OUT/'rg', '--tier=low', '--passes=1')
+    d = json.load(open(OUT/'rg.json'))
+    ok = (d['conns']-len(d['fails']))/d['conns']
+    assert ok >= 0.95, f"布通 {ok:.0%}"
+    assert not d['drc'], f"本地间距问题 {len(d['drc'])} 处"
+    assert d['bot_share'] >= 0.3, f"底层只占 {d['bot_share']:.0%}（低密度好板 33–60%）"
+    assert d['dir_top'].get('竖', 0) >= 0.6 and d['dir_bot'].get('横', 0) >= 0.6, f"方向：顶 {d['dir_top']} 底 {d['dir_bot']}"
+    return f"布通 {ok:.0%}（{d['conns']-len(d['fails'])}/{d['conns']}），间距问题 0，底层 {d['bot_share']:.0%}，顶层竖 {d['dir_top'].get('竖', 0):.0%}，底层横 {d['dir_bot'].get('横', 0):.0%}，过孔 {d['vias']}"
+
+@case("T17 写入闸门：板上已有走线却没当障碍时，拒绝写入 EDA（判断在脚本里，不连 EDA）")
+def _():
+    p = subprocess.run([PY, str(S/'route_gen.py'), str(V11), str(OUT/'gate'), '--tier=low', '--nets=IR_L', '--passes=1', '--write'],
+                       capture_output=True, text=True, cwd=ROOT)
+    assert p.returncode != 0 and '不写入 EDA' in p.stderr, f"没有拒绝：{p.stdout[-200:]} {p.stderr[-200:]}"
+    js = (OUT/'gate-写入.js').read_text()
+    assert 'getCurrentDocumentInfo' in js and '和导出时不一致' in js, "写入脚本缺少文档和对象数核对"
+    return "拒绝写入；写入脚本会先核对当前文档和线/孔数量"
+
 @case("T5 真实接入：经桥接从当前打开的嘉立创 EDA 工程读出 PCB（--eda）")
 def _():
     if '--eda' not in sys.argv: raise SkipTest("加 --eda 运行；需要嘉立创 EDA 专业版 + easyeda-api 桥接（端口 49620）")
