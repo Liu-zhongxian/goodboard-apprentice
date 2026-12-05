@@ -178,7 +178,8 @@ isdiff = lambda n: bool(re.search(r'(^|_)D[+-]$|_D[PN]$|^D[PN]$', n.upper()))
 isesd = lambda ref: len(pads[ref]) <= 6 and sum(isdiff(p['net']) for p in pads[ref]) >= 2   # USBLC6 这类防静电阵列，VBUS 脚只是参考
 isconn = lambda ref: bool(re.search(r'HDR|HEADER|FPC|CONN|USB|TYPE-C|座|排针|PH2|XH', comp[ref]['fp'].upper()))   # 位号是 U 的连接器
 # 位号是 U 但不是裸芯片：插接的开发板/模块（自带去耦）、屏、开关按键（第三批好板：照相机 DIP-40 开发板、OV2640 模块、音箱 SS12 开关被误报）
-ismod = lambda ref: bool(re.search(r'DIP-40|模块|MODULE|泰山派|OV\d{4}|OLED|LCD|TFT|INMP|MAX98357|^SW-|KEY|拨动', comp[ref]['fp'] or '', re.I))
+ismod = lambda ref: bool(re.search(r'DIP-40|模块|MODULE|[-_]MOD\b|泰山派|OV\d{4}|OLED|LCD|TFT|INMP|MAX98357|^SW-|KEY|拨动', comp[ref]['fp'] or '', re.I)
+                         or re.search(r'^LED', comp[ref]['fp'] or '', re.I) and not re.search(r'WS28|SK68|APA10', comp[ref]['fp'] or '', re.I))   # 1b 组：BK7258-MOD 模组、位号 U 的普通 LED
 for u in sorted(r_ for r_ in pads if re.match(r'U\d', r_) and r_ not in done_ic and not isconn(r_) and not isesd(r_) and not ismod(r_)):
     for net in sorted({p['net'] for p in pads[u] if p['net'] and ispwr(p['net']) and not isgnd(p['net'])}):
         caps = [q for q in netp[net] if iscap(q['ref']) and any(isgnd(o['net']) for o in pads[q['ref']] if o is not q)]

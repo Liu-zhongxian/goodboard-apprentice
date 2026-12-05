@@ -819,8 +819,9 @@ notes = []
 for net_, a_, b_, hint_, who_ in DIAG:
     notes.append(('P0', '布不通', f"{net_}: {a_['ref']}.{a_['num']} → {b_['ref']}.{b_['num']}；挡路：{'、'.join(who_[:6]) or '—'}；{hint_}"))
 res['diagnose'] = [dict(net=net_, a=f"{a_['ref']}.{a_['num']}", b=f"{b_['ref']}.{b_['num']}", blockers=who_, hint=hint_) for net_, a_, b_, hint_, who_ in DIAG]
+VMAX = 3 if TIER == 'low' else 5    # 低密度档：第三批 27 块好板，信号网每网最多 3 个孔
 for k, v in vpn.items():
-    if ncls(k) == 2 and k not in SKIP and v > 5: notes.append(('P1', '打孔多', f"{k} 打了 {v} 个孔（好板子信号网每网最多 4–5 个），多半是布局把它圈住了（R1-4）"))
+    if ncls(k) == 2 and k not in SKIP and v > VMAX: notes.append(('P1', '打孔多', f"{k} 打了 {v} 个孔（{TIER} 档好板子信号网每网最多 {VMAX} 个），多半是布局把它圈住了（R1-4）"))
     if ncls(k) == 0 and v: notes.append(('P1', '差分换层', f"{k} 单层布不通，换了 {v} 次层"))
 for f in res['drc']: notes.append(('P0', '间距', f))
 for f in gnd_fail:
