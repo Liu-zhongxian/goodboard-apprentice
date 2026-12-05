@@ -32,13 +32,13 @@ vh = sq.get('via_heavy', [])
 rows.append(('R1-4 器件被圈住', 'P1' if vh else 'OK', '；'.join(f"{c[1]} 整网要打 {c[0]} 孔" for c in vh[:5]) or '没有要多次打孔才连得上的信号线'))
 by = collections.defaultdict(list)
 for f in ck: by[f['rule']].append(f)
-names = {'R1-3': 'R1-3 扇出预留', 'R1-5': 'R1-5 扇出顺序', 'R1-6': 'R1-6 去耦就近', 'R1-7': 'R1-7 开关回路', 'R1-8': 'R1-8 分区', 'R1-9': 'R1-9 差分线切板'}
+names = {'R1-3': 'R1-3 扇出预留', 'R1-5': 'R1-5 扇出顺序', 'R1-6': 'R1-6 去耦就近', 'R1-7': 'R1-7 开关回路', 'R1-8': 'R1-8 分区', 'R1-9': 'R1-9 差分线切板', 'R1-10': 'R1-10 板边器件', 'R1-11': 'R1-11 安装孔', 'R1-12': 'R1-12 晶振'}
 for k, nm in names.items():
     fs = by.get(k, [])
     lv = next((l for l in ('P0', 'P1', 'P2', 'INFO') if any(f['level'] == l for f in fs)), 'OK')
     msg = '；'.join(f"[{f['level']}] {f['where']} {f['msg']}" for f in sorted(fs, key=lambda f: f['level']) if f['level'] in ('P0', 'P1', 'P2', 'INFO'))[:400] or (f"{len(fs)} 项通过" if fs else '不适用')
     rows.append((nm, lv, msg))
-rows.sort(key=lambda r: r[0])
+rows.sort(key=lambda r: int(r[0].split()[0].split('-')[1]))   # R1-10 排在 R1-9 后面
 icon = {'P0': '❌', 'P1': '⚠️', 'P2': '💡', 'INFO': 'ℹ️', 'OK': '✅'}
 md = [f"# 第 1 层检查报告：{pathlib.Path(src).name}（{tier} 档）", '', '| 规则 | 结论 | 说明 |', '|---|---|---|']
 md += [f"| {a} | {icon[b]} {b} | {c} |" for a, b, c in rows]

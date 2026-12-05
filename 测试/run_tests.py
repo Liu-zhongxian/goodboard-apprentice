@@ -199,16 +199,9 @@ def _():
 def _():
     fs = sorted(f for f in D.glob('第*类-*/*.json') if '练习板' not in f.parent.name)   # 练习板没布线，不算
     if len(fs) < 30: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
-    # 好板与手册不一致记录.md #5（去耦电容远）：直插芯片一律算已知；贴片的 3 个单独列出
-    KNOWN = {('uv-board', 'U2.+5V'), ('screen-lock', 'U2.3.3V'), ('tv-lite', 'U11.3.3V')}
-    KNOWN |= {('lq13-guo-mcu', f'{u}.VCC') for u in ('U4', 'U5', 'U6', 'U7', 'U8', 'U10')}          # #5：贴片逻辑芯片去耦远
-    KNOWN |= {('nju-building', 'U1.VCC'), ('solder-practice', 'U4.VCC'), ('solder-practice-2', 'U4.VCC')}   # #5：第 8 类贴片低速芯片
-    KNOWN |= {('lq14-mo2', 'U2.+5V'), ('lq14-mo2', 'U18.+3V3')}                                    # #6：降压芯片输入电容远；B：VS1838B 红外头被当芯片
-    KNOWN |= {('chengtu-sample', w) for w in ('U1↔L3', 'U1↔L6', 'U5↔L9', 'L9.VCC3_3')}            # B：滤波电感被当成开关电源（4 层）
-    def known(f, x):
-        if (f.stem, x['where']) in KNOWN: return True
-        fp = {c['ref']: c.get('fp') or '' for c in json.load(open(f))['result']['comps']}.get(x['where'].split('.')[0], '')
-        return x['rule'] == 'R1-6' and bool(re.match(r'P?DIP|TO-92', fp))
+    # 用户 2026-12-05 定：这 3 个好板违反手册的做法仍报 P0（模组、LDO 去耦远；降压芯片输入电容远），算已知
+    KNOWN = {('screen-lock', 'U2.3.3V'), ('tv-lite', 'U11.3.3V'), ('lq14-mo2', 'U2.+5V')}
+    def known(f, x): return (f.stem, x['where']) in KNOWN
     allp0 = [(f, x) for f in fs for x in checks(f) if x['level'] == 'P0']
     p0 = [(f.stem, x['where']) for f, x in allp0 if known(f, x)]
     bad = [(f.stem, x['where']) for f, x in allp0 if not known(f, x)]
@@ -218,7 +211,7 @@ def _():
     usb = [x for x in e if x['kind'] == 'USB']; sw = [x for x in e if x['kind'] == '侧拨开关']
     pu = sum(x['prot'] > 0 or x['dist'] <= 0.5 for x in usb); ps = sum(x['prot'] > 0 for x in sw)   # USB：伸出或齐平（USB3 集线器齐平 0.04 mm）
     assert pu >= 0.8*len(usb) and ps >= 0.5*len(sw), f"USB 伸出 {pu}/{len(usb)}，侧拨开关伸出 {ps}/{len(sw)}"
-    return f"{len(fs)} 块好板除已记入问题汇总的 {len(set(p0))} 条外 0 个 P0；USB 伸出或齐平 {pu}/{len(usb)}（立式口不算），侧拨开关伸出 {ps}/{len(sw)}"
+    return f"{len(fs)} 块好板除用户定为按手册报的 {len(set(p0))} 条外 0 个 P0；USB 伸出或齐平 {pu}/{len(usb)}（立式口不算），侧拨开关伸出 {ps}/{len(sw)}"
 
 @case("T19 差分线统计：USB 集线器类 2 层好板自动配对（含 PA11/PA12、USB_D+_PA12 写法），绝大多数对不换层、长度差 ≤ 0.1 mm（需要自行导出数据）")
 def _():
@@ -231,6 +224,16 @@ def _():
     v0 = sum(p['vias'] == 0 for _, p in P); sk = sum(p['skew'] <= 0.1 for _, p in P)
     assert v0 >= 0.9*len(P) and sk >= 0.8*len(P), f"不换层 {v0}/{len(P)}，长度差 ≤0.1 {sk}/{len(P)}"
     return f"{len(P)} 对：不换层 {v0}，长度差 ≤ 0.1 mm {sk}"
+
+@case("T20 新规则：V1.1 的 USB 口、ESD 通过；把 USB 口往板内挪 6 mm，R1-10 报警")
+def _():
+    ok = {x['rule']: x['level'] for x in checks(V11) if x['rule'] in ('R1-10',) or 'ESD' in x['where']}
+    assert ok and all(v == 'OK' for v in ok.values()), f"原板不该报：{ok}"
+    c = [c for c in json.load(open(V11))['result']['comps'] if c['ref'] == 'J11'][0]
+    f = moved(V11, {'J11': (c['x']*0.0254, c['y']*0.0254 + 6)}, 'v11_usb_in')
+    bad = [x for x in checks(f) if x['rule'] == 'R1-10' and x['level'] == 'P1']
+    assert bad, "挪进去 6 mm 没报"
+    return f"原板通过；挪后：{bad[0]['msg'][:40]}"
 
 @case("T5 真实接入：经桥接从当前打开的嘉立创 EDA 工程读出 PCB（--eda）")
 def _():

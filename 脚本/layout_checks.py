@@ -1,6 +1,6 @@
 # 布局期检查（第 1 层）：R1-7 开关电源回路、R1-3 扇出预留区、R1-5 扇出顺序（侧向进入一排焊盘）
 # 只看器件位置和网络，不看走线。usage: layout_checks.py data.json [--tier=high|low] [--remap=x.json] [--json=out.json]
-import json, sys, math, collections, itertools, re
+import json, sys, pathlib, math, collections, itertools, re
 M = 0.0254
 argv = [a for a in sys.argv[1:] if not a.startswith('--')]
 opt = dict(a[2:].split('=', 1) for a in sys.argv[1:] if a.startswith('--') and '=' in a)
@@ -67,6 +67,8 @@ for ref, ps in pads.items():
         on = [q for q in netp[lp['net']] if q['ref'] != ref]
         ics = {q['ref'] for q in on if re.match(r'U\d', q['ref'])}
         if len(ics) != 1 or not lp['net'] or ispwr(lp['net']): continue
+        # 有意义名字、又不像开关节点的网络（HSO/VSO 视频同步、AVC33 模拟电源、CAMV）是 LC 滤波，不是开关电源（第 7 类成图样题）
+        if not lp['net'].startswith('$') and not re.search(r'SW|LX|PH|BST|(^|_)L\d|VO[NP]', lp['net'].upper()): continue
         others = {q['ref'] for q in on} - ics
         # 开关节点只接芯片和电感；同步整流最多再挂一个吸收件，异步降压再挂续流二极管 + 自举电容（第三批电源类：MP4560 等）
         if len(others) > 2 or len(others) == 2 and not all(re.match(r'[DC]\d', o) for o in others): continue
@@ -189,11 +191,19 @@ for ref in sorted(pads):
             report('R1-5', lvl, where, f"侧向进来 {len(prs)} 根（{', '.join(p['net'] for p, _ in prs)}），去最远焊盘的应在最外侧；顺序颠倒 {len(inv)}/{int(n)} = {ratio:.0%}" + (f"，如 {inv[0][0]}×{inv[0][1]}" if inv else ''), round(ratio, 2))
 
 # ---------------- R1-6 去耦电容就近（开关电源芯片已在 R1-7 查过） ----------------
-isdiff = lambda n: bool(re.search(r'(^|_)D[+-](_|$)|(^|_)D[PMN]\d*$|_D[PMN]$|SS[TR]X\d*[+-]$|^UD\d+_[PN]$|USB\w*[PN][+-]?$|USB\w*[+-]$', n.upper()))
+def isdiff(n):
+    u = n.upper()
+    if not re.search(r'(^|_)D[+-](_|$)|(^|_)D[PMN]\d*$|_D[PMN]$|SS[TR]X\d*[+-]$|^UD\d+_[PN]$|USB\w*[PN][+-]?$|USB\w*[+-]$', u): return False
+    # DP/DM 这类短名：板上要有对应的另一根，否则多半是数码管小数点段 DP（第 7 类蓝桥杯 13 届国赛）
+    m = re.search(r'D([PMN])(\d*)$', u)
+    if m and not re.search(r'USB|_D[PMN]$', u):
+        others = {'P': 'MN', 'M': 'P', 'N': 'P'}[m.group(1)]
+        return any(u[:m.start()] + 'D' + o + m.group(2) in {x.upper() for x in netp} for o in others)
+    return True
 isesd = lambda ref: len(pads[ref]) <= 6 and sum(isdiff(p['net']) for p in pads[ref]) >= 2   # USBLC6 这类防静电阵列，VBUS 脚只是参考
 isconn = lambda ref: bool(re.search(r'HDR|HEADER|FPC|CONN|USB|TYPE-C|座|排针|PH2|XH', comp[ref]['fp'].upper()))   # 位号是 U 的连接器
 # 位号是 U 但不是裸芯片：插接的开发板/模块（自带去耦）、屏、开关按键（第三批好板：照相机 DIP-40 开发板、OV2640 模块、音箱 SS12 开关被误报）
-ismod = lambda ref: bool(re.search(r'DIP-40_L20|最小系统|LCKFB|-CARD|SENSOR-|HC-SR04|模块|MODULE|[-_]MOD\b|泰山派|OV\d{4}|OLED|LCD|TFT|INMP|MAX98357|^SW-|KEY|拨动', comp[ref]['fp'] or '', re.I)
+ismod = lambda ref: bool(re.search(r'DIP-40_L20|OPTO-TH|VS1838|最小系统|LCKFB|-CARD|SENSOR-|HC-SR04|模块|MODULE|[-_]MOD\b|泰山派|OV\d{4}|OLED|LCD|TFT|INMP|MAX98357|^SW-|KEY|拨动', comp[ref]['fp'] or '', re.I)
                          or re.search(r'^LED', comp[ref]['fp'] or '', re.I) and not re.search(r'WS28|SK68|APA10', comp[ref]['fp'] or '', re.I))   # 1b 组：BK7258-MOD 模组、位号 U 的普通 LED
 for u in sorted(r_ for r_ in pads if re.match(r'U\d', r_) and r_ not in done_ic and not isconn(r_) and not isesd(r_) and not ismod(r_)):
     # 没有地脚的 U 不是要供电的芯片，是开关/继电器/光耦（第三批电源类：数控电源 U4 光耦继电器 VBUS→VOUT）
@@ -209,6 +219,24 @@ for u in sorted(r_ for r_ in pads if re.match(r'U\d', r_) and r_ not in done_ic 
     if len(rows6) > 1 and any(x[0] == 'OK' for x in rows6):
         for x in rows6:
             if x[0] == 'P0': x[0] = 'P1'; x[2] += '；同芯片另有电源脚已就近去耦，这一脚可能是检测/输入脚，请确认'
+    # 用户 2026-12-05 定（不一致 #5）：低速直插、小型逻辑/模拟芯片按好板放宽，最多报 P1；
+    # MCU（≥ 32 脚贴片）、模组、稳压器（≤ 5 脚且有两种电源网，LDO）仍按手册报 P0
+    fp_ = comp[u]['fp'] or ''
+    pw_nets = {p['net'] for p in pads[u] if p['net'] and ispwr(p['net']) and not isgnd(p['net'])}
+    isreg = len(pads[u]) <= 5 and len(pw_nets) >= 2
+    lowspeed = bool(re.match(r'P?DIP|TO-92', fp_)) or (len(pads[u]) <= 20 and not isreg and bool(re.match(r'(SOP|SOIC|TSSOP|SSOP|MSOP)-', fp_)))   # QFN/DFN/LGA 等混合信号封装不放宽
+    if lowspeed:
+        for x in rows6:
+            if x[0] == 'P0': x[0] = 'P1'; x[2] += '；低速/逻辑芯片，按好板放宽（不一致 #5，用户已定）'
+    # 灯珠串（WS2812 等）只要求串上有一颗旁边有电容（不一致 #1，用户已定）
+    if re.search(r'WS28|SK68|APA10', fp_, re.I):
+        rows6 = [x for x in rows6 if x[0] != 'OK']
+        if rows6:
+            strip = [r_ for r_ in pads if re.search(r'WS28|SK68|APA10', comp[r_]['fp'] or '', re.I)]
+            netx = rows6[0][1]
+            if any(gap(p, c) <= TH['decap'] for r_ in strip for p in pads[r_] if p['net'] == netx for c in netp[netx] if iscap(c['ref'])): rows6 = []
+            elif u != min(strip, key=lambda z: (len(z), z)): rows6 = []      # 整串只报一次
+            else: rows6 = [['P1', netx, f"灯珠串（{len(strip)} 颗）的电源 {netx} 上，没有一颗灯旁边有电容；至少在串头放一个", None]]
     for lvl, net, msg, val in rows6: report('R1-6', lvl, f"{u}.{net}", msg, val)
 
 # ---------------- R1-9 差分线切板：列出必须跨过差分线的网络（提前告诉用户） ----------------
@@ -304,11 +332,55 @@ if codec:
     has_agnd = any('AGND' in n.upper() or n.upper().startswith('AU_GND') for n in netp)
     report('R1-8', 'INFO', '模拟音频', f"有模拟音频芯片 {', '.join(codec)}：请用户在 ① 完整地 + 分区 / ② AGND 区 + 0Ω 单点 中选；本板{'已有' if has_agnd else '没有'}单独的模拟地网络", None)
 
+# ---------------- R1-9 补充：USB 口的 ESD（不一致 #4，用户已定：不强制；手插拔产品建议放，放了要靠近口） ----------------
+for c in r['comps']:
+    if not re.search(r'USB|TYPE-?C', c['fp'] or '', re.I) or re.search(r'AF180|立式|VERT', c['fp'] or '', re.I): continue
+    dn = {p['net'] for p in pads[c['ref']] if p['net'] and isdiff(p['net'])}
+    if not dn: continue
+    esd = [(gap(p, q), q['ref']) for n in dn for q in netp[n] if q['ref'] != c['ref'] and not isconn(q['ref']) and not re.match(r'(SW|K|J|USB)\d', q['ref']) and (re.match(r'(ESD|TVS)', q['ref']) or isesd(q['ref']) or re.search(r'ESD|TVS|USBLC', comp[q['ref']]['fp'] or '', re.I)) for p in pads[c['ref']] if p['net'] == n]
+    if not esd: report('R1-9', 'INFO', f"{c['ref']} ESD", "USB 差分线上没有 ESD：好板 24 块里只有 5 块放了，不强制；会被手插拔的产品建议在口旁 ≤ 3 mm 放一颗", None)
+    else:
+        d, e = min(esd)
+        report('R1-9', 'P1' if d > 9 else 'OK', f"{c['ref']} ESD", f"ESD {e} 离口 {d:.1f} mm（好板多为 1.4–2.8 mm，最远 8.7 mm；≤ 9）", round(d, 2))
+
+# ---------------- R1-10 板边器件、R1-11 安装孔、R1-12 晶振（第三批 113 块好板，好板分析 03–10） ----------------
+_ns = {'__file__': str(pathlib.Path(__file__).with_name('layout_stats.py'))}
+exec(open(_ns['__file__']).read().split("# 器件分类")[0].replace("argv = [", "_argv = [").replace("opt = dict(", "_opt = dict("), _ns)
+OL = _ns['outline_of'](r)
+if OL is not None:
+    from shapely.geometry import box as _box
+    for c in r['comps']:
+        if not c.get('bbox') or not re.search(r'USB|TYPE-?C', c['fp'] or '', re.I) or re.search(r'AF180|立式|VERT', c['fp'] or '', re.I): continue
+        if not any(p['net'] and isdiff(p['net']) or p['net'] and re.search(r'VBUS|5V', p['net'].upper()) for p in pads[c['ref']]): continue
+        b = _box(*[v*M for v in c['bbox']])
+        d = 0.0 if b.difference(OL).area > 1e-3 else b.exterior.distance(OL.exterior)
+        report('R1-10', 'P1' if d > 3 else 'OK', f"{c['ref']} 板边", f"USB 口外框离板边 {d:.1f} mm（好板 104 个里 98 个伸出或齐平，最远 1.8 mm；立式口除外）", round(d, 2))
+    holes = [p for p in r['pads'] if isinstance(p[8], list) and len(p[8]) > 1 and isinstance(p[8][1], (int, float)) and p[8][1]*M >= 1.9]
+    if not holes and OL.area/100 > 30:
+        report('R1-11', 'INFO', '安装孔', f"板子 {OL.area/100:.0f} cm² 没有 ≥ 1.9 mm 的安装孔：确认外壳怎么固定（好板有孔的都是四角各 1 个，M2 离边 1.4–5 mm、M3 离边 3–3.7 mm）", None)
+# 晶振：贴片 ≤ 7.5 mm、直插 ≤ 10.5 mm 离主控对应脚；负载电容 ≤ 3.5 mm；晶振线打孔、下方穿线只提示
+for c in r['comps']:
+    if not (re.match(r'(Y|X|OSC)\d', c['ref']) or re.search(r'XTAL|CRYSTAL|HC-49|OSC-|MC-306', c['fp'] or '', re.I)): continue
+    xp = pads[c['ref']]; xn = sorted({p['net'] for p in xp if p['net'] and not isgnd(p['net']) and not ispwr(p['net'])})
+    ics = collections.Counter(q['ref'] for n in xn for q in netp[n] if re.match(r'U\d', q['ref']) and q['ref'] != c['ref'])
+    if not ics: continue
+    u = ics.most_common(1)[0][0]
+    th = re.search(r'HC-49|-TH|MC-306', c['fp'] or '', re.I)
+    d = min(gap(a, b_) for a in xp if a['net'] in xn for b_ in pads[u] if b_['net'] in xn)
+    lim = 10.5 if th else 7.5
+    report('R1-12', 'P1' if d > lim else 'OK', f"{c['ref']}↔{u}", f"晶振脚到主控对应脚 {d:.1f} mm（{'直插' if th else '贴片'}晶振 ≤ {lim}；好板贴片多为 1.3–3.0）", round(d, 2))
+    caps = {q['ref'] for n in xn for q in netp[n] if iscap(q['ref']) and any(isgnd(o['net']) for o in pads[q['ref']])}
+    if caps:
+        dc = max(min(gap(a, b_) for a in xp for b_ in pads[cc]) for cc in caps)
+        report('R1-12', 'P1' if dc > 3.5 else 'OK', f"{c['ref']} 负载电容", f"负载电容离晶振最远 {dc:.1f} mm（好板 ≤ 3.4）", round(dc, 2))
+    nv = sum(1 for v in r['vias'] if (v[0] or '') in xn)
+    if nv: report('R1-12', 'INFO', f"{c['ref']} 晶振线", f"晶振线打了 {nv} 个孔（好板 41 个里 37 个不打）", nv)
+
 # ---------------- 输出 ----------------
 order = {'P0': 0, 'P1': 1, 'P2': 2, 'INFO': 3, 'OK': 4}
 findings.sort(key=lambda f: (f['rule'], order[f['level']]))
 cnt = collections.Counter((f['rule'], f['level']) for f in findings)
-print(f"布局检查（{TIER} 档）：" + "，".join(f"{rl} P0 {cnt[(rl,'P0')]} / P1 {cnt[(rl,'P1')]} / P2 {cnt[(rl,'P2')]} / 通过 {cnt[(rl,'OK')]}" for rl in ('R1-7', 'R1-6', 'R1-3', 'R1-5', 'R1-8', 'R1-9')))
+print(f"布局检查（{TIER} 档）：" + "，".join(f"{rl} P0 {cnt[(rl,'P0')]} / P1 {cnt[(rl,'P1')]} / P2 {cnt[(rl,'P2')]} / 通过 {cnt[(rl,'OK')]}" for rl in ('R1-7', 'R1-6', 'R1-3', 'R1-5', 'R1-8', 'R1-9', 'R1-10', 'R1-11', 'R1-12')))
 for f in findings:
     if f['level'] != 'OK' or '--all' in sys.argv: print(f"  [{f['level']}] {f['rule']} {f['where']}：{f['msg']}")
 if 'json' in opt: json.dump(findings, open(opt['json'], 'w'), ensure_ascii=False, indent=1)
