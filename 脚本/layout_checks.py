@@ -8,7 +8,7 @@ TIER = opt.get('tier', 'high')
 # 按档位的距离阈值（mm）。高密度：SparkBot/实战派；低密度：掌机、寻呼机、插件小智、觉之瞳（2026-12-04 标定）
 #   好板实测 低密度：开关脚↔电感 2.6–4.5；芯片电源脚↔电容 3.4–3.7（掌机 IP5306 VOUT 7.2 是离群）；电感另一端 5.0–5.5；去耦 4.1–4.4
 TIER_TH = {'high': dict(sw_gap=2.5, cap_gap=2.0, lend=4.0, decap=2.5),
-           'low':  dict(sw_gap=5.0, cap_gap=4.0, lend=6.0, decap=5.0)}
+           'low':  dict(sw_gap=5.0, cap_gap=4.0, lend=6.0, decap=5.0)}   # sw_gap：第三批 22 个开关电源 0.1–7.0 mm，6 个在 6–7 mm（整块铜皮、不打孔）；放宽到 7 待用户决定（好板与手册不一致记录 #2）
 TH = {  # 阈值草案（好板统计 + 踩坑，待更多好板标定）
     'sw_gap': 2.5,        # 开关脚焊盘边 ↔ 电感焊盘边（mm）
     'cap_gap': 2.0,       # 开关芯片每个电源脚 ↔ 最近的对地电容焊盘边（mm）
@@ -59,7 +59,8 @@ for ref, ps in pads.items():
         ics = {q['ref'] for q in on if re.match(r'U\d', q['ref'])}
         if len(ics) != 1 or not lp['net'] or ispwr(lp['net']): continue
         others = {q['ref'] for q in on} - ics
-        if len(others) > 1: continue        # 开关节点只接芯片和电感（最多再挂一个吸收件）
+        # 开关节点只接芯片和电感；同步整流最多再挂一个吸收件，异步降压再挂续流二极管 + 自举电容（第三批电源类：MP4560 等）
+        if len(others) > 2 or len(others) == 2 and not all(re.match(r'[DC]\d', o) for o in others): continue
         u = ics.pop()
         g = min(gap(lp, q) for q in on if q['ref'] == u)
         sw_rows.append((u, ref, lp['net'], g))
@@ -181,12 +182,20 @@ isconn = lambda ref: bool(re.search(r'HDR|HEADER|FPC|CONN|USB|TYPE-C|座|排针|
 ismod = lambda ref: bool(re.search(r'DIP-40|模块|MODULE|[-_]MOD\b|泰山派|OV\d{4}|OLED|LCD|TFT|INMP|MAX98357|^SW-|KEY|拨动', comp[ref]['fp'] or '', re.I)
                          or re.search(r'^LED', comp[ref]['fp'] or '', re.I) and not re.search(r'WS28|SK68|APA10', comp[ref]['fp'] or '', re.I))   # 1b 组：BK7258-MOD 模组、位号 U 的普通 LED
 for u in sorted(r_ for r_ in pads if re.match(r'U\d', r_) and r_ not in done_ic and not isconn(r_) and not isesd(r_) and not ismod(r_)):
+    # 没有地脚的 U 不是要供电的芯片，是开关/继电器/光耦（第三批电源类：数控电源 U4 光耦继电器 VBUS→VOUT）
+    if not any(isgnd(p['net']) for p in pads[u] if p['net']): continue
+    rows6 = []
     for net in sorted({p['net'] for p in pads[u] if p['net'] and ispwr(p['net']) and not isgnd(p['net'])}):
         caps = [q for q in netp[net] if iscap(q['ref']) and any(isgnd(o['net']) for o in pads[q['ref']] if o is not q)]
-        if not caps: report('R1-6', 'P1', f"{u}.{net}", f"电源脚 {net} 网络上没有对地电容", None); continue
+        if not caps: rows6.append(['P1', net, f"电源脚 {net} 网络上没有对地电容", None]); continue
         g, best = min((gap(p, c), c['ref']) for p in pads[u] if p['net'] == net for c in caps)
         lvl = 'P0' if g > 3*TH['decap'] else ('P1' if g > TH['decap'] else 'OK')
-        report('R1-6', lvl, f"{u}.{net}", f"电源脚 {net} 最近的对地电容 {best} {g:.1f} mm（≤ {TH['decap']}）", round(g, 2))
+        rows6.append([lvl, net, f"电源脚 {net} 最近的对地电容 {best} {g:.1f} mm（≤ {TH['decap']}）", round(g, 2)])
+    # 有好几个电源名的脚、其中已有一个就近去耦：别的多半是检测/输入脚（USB 电流表 U4 的 +5V 是检测输入），最多报 P1
+    if len(rows6) > 1 and any(x[0] == 'OK' for x in rows6):
+        for x in rows6:
+            if x[0] == 'P0': x[0] = 'P1'; x[2] += '；同芯片另有电源脚已就近去耦，这一脚可能是检测/输入脚，请确认'
+    for lvl, net, msg, val in rows6: report('R1-6', lvl, f"{u}.{net}", msg, val)
 
 # ---------------- R1-9 差分线切板：列出必须跨过差分线的网络（提前告诉用户） ----------------
 def mst(net):

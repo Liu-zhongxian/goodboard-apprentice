@@ -195,10 +195,10 @@ def _():
     assert 'getCurrentDocumentInfo' in js and '和导出时不一致' in js, "写入脚本缺少文档和对象数核对"
     return "拒绝写入；写入脚本会先核对当前文档和线/孔数量"
 
-@case("T18 第三批好板（第 1 类无线整机 27 块）：布局检查 0 个 P0；USB 口、侧拨开关多数伸出板外（需要自行导出数据）")
+@case("T18 第三批好板（已学的各类，≥ 30 块）：布局检查 0 个 P0；USB 口、侧拨开关多数伸出板外（需要自行导出数据）")
 def _():
-    fs = sorted(D.glob('第1类-无线整机*/*.json'))
-    if len(fs) < 20: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
+    fs = sorted(D.glob('第*类-*/*.json'))
+    if len(fs) < 30: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
     p0 = [(f.stem, x['where']) for f in fs for x in checks(f) if x['level'] == 'P0']
     assert not p0, f"好板被判 P0：{p0}"
     js = OUT/'ls.json'; run(S/'layout_stats.py', *fs, f'--json={js}')
