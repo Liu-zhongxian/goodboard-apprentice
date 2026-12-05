@@ -13,7 +13,7 @@ TH = {  # 阈值草案（好板统计 + 踩坑，待更多好板标定）
     'sw_gap': 2.5,        # 开关脚焊盘边 ↔ 电感焊盘边（mm）
     'cap_gap': 2.0,       # 开关芯片每个电源脚 ↔ 最近的对地电容焊盘边（mm）
     'fan_depth_min': 2.0, 'fan_depth_k': 0.3,  # 扇出预留深度 = max(2, 0.3 × 排长)
-    'order_ratio': 0.2,   # 侧向进入时线序颠倒比例
+    'order_ratio': 0.6,   # 侧向进入时线序颠倒比例：第三批好板 33–73%（≥ 4 根时），V1.1 初版 70–83%，两者重叠，只作 P1 提示
     'ant_depth': 6.5,     # 模组天线段长度（WROOM-1 约 6.5 mm）
     'ant_front': 5.0,     # 天线外侧净空（好板 8 mm 内无铜、无件、无线）
     'sw_victim': 5.0,     # 开关节点 ↔ 晶振、模拟信号、天线（好板 5.9–8.6 mm）
@@ -179,6 +179,7 @@ for ref in sorted(pads):
             s_ = [sum(d*p[axis] for p, _ in g)/len(g) for g in prs]                # 越大越靠近来线一端
             t_ = [sum(sgn*(q[other] - edge) for _, q in g)/len(g) for g in prs]    # 对端偏离排的距离，越大越"外"
             prs = [g[0] for g in prs]
+            if len(prs) < 4: continue   # 3 根里一处交叉就 33%，好板（RP2040、激光测量仪、频率计）常见；V1.1 第 23 步是 4 根
             inv = [(prs[i][0]['net'], prs[j][0]['net']) for i, j in itertools.combinations(range(len(prs)), 2) if (s_[i]-s_[j])*(t_[i]-t_[j]) > 0 and abs(t_[i]-t_[j]) > 0.3]
             n = len(prs)*(len(prs)-1)/2; ratio = len(inv)/n
             lvl = ('P1' if len(r['layers']) < 4 else 'INFO') if ratio > TH['order_ratio'] else 'OK'   # 4 层板交叉靠换层化解，只提示（KVM）
@@ -190,7 +191,7 @@ isdiff = lambda n: bool(re.search(r'(^|_)D[+-](_|$)|(^|_)D[PMN]\d*$|_D[PMN]$|SS[
 isesd = lambda ref: len(pads[ref]) <= 6 and sum(isdiff(p['net']) for p in pads[ref]) >= 2   # USBLC6 这类防静电阵列，VBUS 脚只是参考
 isconn = lambda ref: bool(re.search(r'HDR|HEADER|FPC|CONN|USB|TYPE-C|座|排针|PH2|XH', comp[ref]['fp'].upper()))   # 位号是 U 的连接器
 # 位号是 U 但不是裸芯片：插接的开发板/模块（自带去耦）、屏、开关按键（第三批好板：照相机 DIP-40 开发板、OV2640 模块、音箱 SS12 开关被误报）
-ismod = lambda ref: bool(re.search(r'DIP-40|模块|MODULE|[-_]MOD\b|泰山派|OV\d{4}|OLED|LCD|TFT|INMP|MAX98357|^SW-|KEY|拨动', comp[ref]['fp'] or '', re.I)
+ismod = lambda ref: bool(re.search(r'DIP-40_L20|最小系统|LCKFB|-CARD|SENSOR-|HC-SR04|模块|MODULE|[-_]MOD\b|泰山派|OV\d{4}|OLED|LCD|TFT|INMP|MAX98357|^SW-|KEY|拨动', comp[ref]['fp'] or '', re.I)
                          or re.search(r'^LED', comp[ref]['fp'] or '', re.I) and not re.search(r'WS28|SK68|APA10', comp[ref]['fp'] or '', re.I))   # 1b 组：BK7258-MOD 模组、位号 U 的普通 LED
 for u in sorted(r_ for r_ in pads if re.match(r'U\d', r_) and r_ not in done_ic and not isconn(r_) and not isesd(r_) and not ismod(r_)):
     # 没有地脚的 U 不是要供电的芯片，是开关/继电器/光耦（第三批电源类：数控电源 U4 光耦继电器 VBUS→VOUT）

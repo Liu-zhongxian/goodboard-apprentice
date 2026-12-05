@@ -199,14 +199,15 @@ def _():
 def _():
     fs = sorted(D.glob('第*类-*/*.json'))
     if len(fs) < 30: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
+    KNOWN = {('stm32-scale', 'U3.VCC')}   # 已记入 好板与手册不一致记录.md（#5：DIP-40 去耦电容远）
     p0 = [(f.stem, x['where']) for f in fs for x in checks(f) if x['level'] == 'P0']
-    assert not p0, f"好板被判 P0：{p0}"
+    assert set(p0) <= KNOWN, f"好板被判 P0：{sorted(set(p0) - KNOWN)}"
     js = OUT/'ls.json'; run(S/'layout_stats.py', *fs, f'--json={js}')
     e = [x for a in json.load(open(js)) for x in a['edge']]
     usb = [x for x in e if x['kind'] == 'USB']; sw = [x for x in e if x['kind'] == '侧拨开关']
     pu = sum(x['prot'] > 0 or x['dist'] <= 0.5 for x in usb); ps = sum(x['prot'] > 0 for x in sw)   # USB：伸出或齐平（USB3 集线器齐平 0.04 mm）
     assert pu >= 0.8*len(usb) and ps >= 0.5*len(sw), f"USB 伸出 {pu}/{len(usb)}，侧拨开关伸出 {ps}/{len(sw)}"
-    return f"{len(fs)} 块好板 0 个 P0；USB 伸出或齐平 {pu}/{len(usb)}（立式口不算），侧拨开关伸出 {ps}/{len(sw)}"
+    return f"{len(fs)} 块好板除不一致记录里的 {len(set(p0))} 条外 0 个 P0；USB 伸出或齐平 {pu}/{len(usb)}（立式口不算），侧拨开关伸出 {ps}/{len(sw)}"
 
 @case("T19 差分线统计：USB 集线器类 2 层好板自动配对（含 PA11/PA12、USB_D+_PA12 写法），绝大多数对不换层、长度差 ≤ 0.1 mm（需要自行导出数据）")
 def _():
