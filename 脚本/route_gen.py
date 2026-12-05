@@ -100,7 +100,25 @@ for p in sorted(r['pads'], key=lambda p: p[0] not in cid):
     pads.append(dict(ref=ref, num=p[1], net=net, x=px, y=py, w=w, h=h, lays=lays, hole=hole))
 nets = sorted({p['net'] for p in pads if p['net']})
 nid = {n: i for i, n in enumerate(nets)}
+# 开关电源的开关节点（按连接关系认，和布局检查 R1-7 一致）：芯片脚 ↔ 电感，最多再挂续流二极管 / 自举电容。
+# 名字不一定带 SW（V1.1 的 TPS_L1/L2 曾被当成信号线，只布了 0.254 mm 还换层，2026-12-05）
+_on = collections.defaultdict(set)
+for p in pads:
+    if p['net'] and p['ref']: _on[p['net']].add(p['ref'])
+SWNETS = set()
+for c in r['comps']:
+    ref_ = c['ref']
+    if not ref_.startswith('L') or 'LED' in (c.get('fp') or '').upper(): continue
+    lns = {p['net'] for p in pads if p['ref'] == ref_ and p['net']}
+    if len(lns) != 2: continue
+    for ln_ in lns:
+        others = _on[ln_]-{ref_}; ics = {o for o in others if re.match(r'U\d', o)}; rest = others-ics
+        if len(ics) != 1 or len(rest) > 2 or rest and not all(re.match(r'[DC]\d', o) for o in rest): continue
+        if re.search(r'GND|VCC|VDD|VBUS|VBAT|VIN|VOUT|3V3|5V', ln_.upper()): continue
+        if not ln_.startswith('$') and not re.search(r'SW|LX|PH|BST|(^|_)L\d|VO[NP]', ln_.upper()): continue   # 有名字又不像开关节点的是 LC 滤波
+        SWNETS.add(ln_)
 def ncls(name):
+    if name in SWNETS: return 1
     u = name.upper()
     if re.search(r'(^|_)D[+-](_|$)|(^|_)D[PMN]\d*$|_D[PMN]$|SS[TR]X\d*[+-]$|^UD\d+_[PN]$|USB\w*[PN][+-]?$|USB\w*[+-]$', u): return 0
     if any(k in u for k in PWRK) or any(k in u for k in BIGK): return 1
@@ -108,6 +126,7 @@ def ncls(name):
 WOVR = json.load(open(opt['widths'])) if opt.get('widths') else {}
 def width(name):
     if name in WOVR: return WOVR[name]
+    if name in SWNETS: return P['big_w']
     if ncls(name) == 1: return P['big_w'] if any(k in name.upper() for k in BIGK) else P['pwr_w']
     return P['sig_w']
 
@@ -505,7 +524,7 @@ todo = [n for n, ps in padcells.items() if len(ps) >= 2
         and (ONLY is None or ['diff', 'power', 'signal'][ncls(nets[n])] == ONLY) and (NETS is None or nets[n] in NETS)]
 mstlen = lambda n: sum(math.dist((a['x'], a['y']), (b['x'], b['y'])) for (a, _), (b, _) in zip(padcells[n], padcells[n][1:]))
 FIRST = set(opt['first'].split(',')) if opt.get('first') else set()      # 人工指定先布的网络
-todo.sort(key=lambda n: (-1 if nets[n] in FIRST else ncls(nets[n]), mstlen(n)))
+todo.sort(key=lambda n: (-1 if nets[n] in FIRST else (-0.5 if nets[n] in SWNETS else ncls(nets[n])), mstlen(n)))   # 开关节点最先布（比差分线、提前的信号线都早：它最短也最要紧）
 REJ = []
 
 def route_net(n, anchors=None):
@@ -518,12 +537,31 @@ def route_net(n, anchors=None):
     # 一点余量都没有（V1.1 J10.10 / J10.11，2026-12-04）
     mp = min(min(p['w'], p['h']) for p, _ in ps)
     neck = w if w <= P['sig_w'] else P['sig_w'] if mp <= 0.35 else max(P['sig_w'], min(w, mp))
-    layer_opts = [(0,), (1,), (0, 1)] if cls == 0 else [(0, 1)]   # 差分线先试只走一层，都不通再允许换层（报告里提示）
+    layer_opts = [(0,), (1,), (0, 1)] if cls == 0 or nets[n] in SWNETS else [(0, 1)]   # 差分线、开关节点先试只走一层，都不通再允许换层（报告里提示）
     myp = [p for p, _ in ps if 'anchor' not in p]
     ai = [k for k, (p, _) in enumerate(ps) if 'anchor' in p]
+    # 同一器件上相邻、对齐、中心距 ≤ 1 mm 的同网脚（QFN 的成对电源 / 开关脚）：先直接连一小段，当一个焊盘
+    # （V1.1 的 TPS_L1 是 U4.8/U4.9，分开连时两脚之间穿不过去，绕到底层打了 2 个孔，2026-12-05）
+    grp = list(range(len(ps))); bridges = []
+    def fnd(k):
+        while grp[k] != k: k = grp[k]
+        return k
+    for i_ in range(len(ps)):
+        for j_ in range(i_+1, len(ps)):
+            pa_, pb_ = ps[i_][0], ps[j_][0]
+            if 'anchor' in pa_ or 'anchor' in pb_ or not pa_['ref'] or pa_['ref'] != pb_['ref'] or not set(pa_['lays']) & set(pb_['lays']): continue
+            if math.dist((pa_['x'], pa_['y']), (pb_['x'], pb_['y'])) > 1.0 or min(abs(pa_['x']-pb_['x']), abs(pa_['y']-pb_['y'])) > 0.01: continue
+            L_ = min(set(pa_['lays']) & set(pb_['lays']))
+            bw = min(w, min(pa_['w'], pa_['h'], pb_['w'], pb_['h']))
+            sg_ = dict(k='seg', net=n, lays=(L_,), a=(pa_['x'], pa_['y']), b=(pb_['x'], pb_['y']), hw=bw/2, lock=cls < 2)
+            if drc([sg_], objs): continue
+            bridges.append(sg_); grp[fnd(j_)] = fnd(i_)
+    objs.extend(bridges)
+    def with_group(k): return [q for q in range(len(ps)) if fnd(q) == fnd(k)]
     for lays in layer_opts:
         ob = obstacles(n, w/2, neck/2, False)
-        tree = set().union(*[ps[k][1] for k in ai]) if ai else set(ps[0][1]); done = set(ai) if ai else {0}; new = []; nfail = []
+        start = ai if ai else with_group(0)
+        tree = set().union(*[ps[k][1] for k in start]); done = set(start); new = list(bridges); nfail = []
         while len(done) < len(ps):
             best = min((k for k in range(len(ps)) if k not in done),
                        key=lambda k: min(math.dist((ps[k][0]['x'], ps[k][0]['y']), (ps[d][0]['x'], ps[d][0]['y'])) for d in done))
@@ -552,13 +590,14 @@ def route_net(n, anchors=None):
                         if shp(b_).distance(Point(q)) < 1.0: print('    格', L_, round(q[0], 2), round(q[1], 2), '挡', ob[0][L_][cc_], '走廊', ob[2][L_][cc_], '收细', ob[5][L_][cc_], '离对象', round(shp(b_).distance(Point(q)), 3))
                 if bad: path = None; nfail.append((a, b, f"间距不足 {bad[0][2]:.3f} mm（{desc(bad[0][1])}）")); REJ.extend(sg+vs)
                 else:
-                    new += sg+vs; objs.extend(sg+vs); tree |= set(path) | ps[best][1]
+                    new += sg+vs; objs.extend(sg+vs); tree |= set(path) | set().union(*[ps[q][1] for q in with_group(best)])
             else:
                 nfail.append((a, b, '找不到路'))
-            done.add(best)
-            if not path: tree |= ps[best][1]
+            done |= set(with_group(best))
+            if not path: tree |= set().union(*[ps[q][1] for q in with_group(best)])
         if not nfail or lays == layer_opts[-1]: return new, nfail
-        for o in new: objs.remove(o)     # 差分线：顶层不通，整对换到底层再试
+        for o in new:                    # 差分线：顶层不通，整对换到底层再试（桥接段保留）
+            if o not in bridges: objs.remove(o)
     return new, nfail
 
 PAIRINFO = {}   # 成对布线结果：网络 → dict(len, coupled)
@@ -663,7 +702,11 @@ def tune_pair(n, m, ends):
     la, lb = path_len(n, a, b), path_len(m, c, d)
     if la is None or lb is None: return None
     sk = abs(la-lb)
-    if sk <= 0.1: return dict(skew=round(sk, 2), bumps=0)
+    # 门槛按信号类型（用户 2026-12-05 问"必须这样吗"）：USB 2.0 D+/D-（ESP32 是全速 12 Mbps，一位 83 ns）差 3 mm 只有约 20 ps，不加凸起；
+    # USB 3.0 SS、HDMI、以太网等高速线补到 0.1 mm（好板 USB 集线器类 44/49 对 ≤ 0.1）。--pair_skew 可强制
+    hs = re.search(r'SS[TR]X|TMDS|HDMI|_D\d[+-]$|CLK[+-]$|ETH|MIPI|LVDS|PCIE', nets[n].upper())
+    tol = float(opt.get('pair_skew', 0.1 if hs else 3.0))
+    if sk <= tol: return dict(skew=round(sk, 2), bumps=0, tol=tol)
     short = n if la < lb else m; other = m if short == n else n
     need = sk
     w = width(nets[short]); F = 0.4; GAPB = 0.4        # 凸起顶部平段、两个凸起之间的间距
@@ -698,7 +741,7 @@ def tune_pair(n, m, ends):
             routed[short] = [o for o in routed.get(short, []) if o is not sg]+new
             break
     la, lb = path_len(n, a, b), path_len(m, c, d)
-    return dict(skew=round(abs(la-lb), 2) if la and lb else None, bumps=nb)
+    return dict(skew=round(abs(la-lb), 2) if la and lb else None, bumps=nb, tol=tol)
 
 def desc(o):
     if o['k'] == 'pad': return f"{o['pad']['ref']}.{o['pad']['num']}"
@@ -798,6 +841,7 @@ if '--no-gnd-vias' not in sys.argv:
     print(f"细脚距地脚先打地孔 {len(PRE_GND)} 个")
     FRONT = None
 BASE = list(objs)
+if SWNETS: print(f"开关节点（按连接关系认）：{', '.join(sorted(SWNETS))}")
 def run_pass(order):
     global queue, rips, fails, routed
     objs[:] = BASE; queue = collections.deque(order); rips = collections.Counter(); fails = {}; routed = {}
@@ -817,7 +861,7 @@ def run_pass(order):
                 if n not in fails and m not in fails and '--no_tune' not in sys.argv:
                     tr = tune_pair(n, m, PAIRINFO[n]['ends'])
                     PAIRINFO[n]['tune'] = PAIRINFO[m]['tune'] = tr
-                    print(f"  {nets[n]}/{nets[m]} 等长：加 {tr['bumps'] if tr else 0} 个凸起，长度差 {tr['skew'] if tr else '?'} mm", flush=True)
+                    print(f"  {nets[n]}/{nets[m]} 等长：加 {tr['bumps'] if tr else 0} 个凸起，长度差 {tr['skew'] if tr else '?'} mm（门槛 {tr['tol'] if tr else '?'} mm）", flush=True)
                 continue
         new, nf = route_net(n)
         routed[n] = new
@@ -852,7 +896,7 @@ for pi in range(PASSES):
     if best is None or nf_ < best[0]: best = (nf_, list(objs), dict(f_), pi+1)
     if not nf_: break
     EVER |= set(f_)
-    order = sorted(order, key=lambda n: (-1 if nets[n] in FIRST else 0.5 if ncls(nets[n]) == 2 and n in EVER else ncls(nets[n]), n not in f_, mstlen(n)))
+    order = sorted(order, key=lambda n: (-1 if nets[n] in FIRST else -0.5 if nets[n] in SWNETS else 0.5 if ncls(nets[n]) == 2 and n in EVER else ncls(nets[n]), n not in f_, mstlen(n)))
 objs[:] = [o for o in best[1] if not o.get('resv')]; fails = best[2]
 
 # ---------- 地孔：每个贴片地焊盘就近打一个地过孔（框架"地孔紧挨焊盘"；线把焊盘围住时铺铜进不去） ----------
@@ -1012,6 +1056,11 @@ VMAX = 3 if TIER == 'low' else 5    # 低密度档：第三批 27 块好板，�
 for k, v in vpn.items():
     if ncls(k) == 2 and k not in SKIP and v > VMAX: notes.append(('P1', '打孔多', f"{k} 打了 {v} 个孔（{TIER} 档好板子信号网每网最多 {VMAX} 个），多半是布局把它圈住了（R1-4）"))
     if ncls(k) == 0 and v: notes.append(('P1', '差分换层', f"{k} 单层布不通，换了 {v} 次层"))
+    if k in SWNETS and v: notes.append(('P1', '开关节点换层', f"{k} 是开关电源的开关节点，单层布不通，打了 {v} 个孔（好板 22 个里 19 个不打孔）"))
+for k in sorted(SWNETS):     # 开关节点要短：比焊盘间最短连线长出很多，多半是被别的线挡住绕了远路
+    if k not in nid: continue
+    tl = sum(math.dist(o['a'], o['b']) for o in objs if o['k'] == 'seg' and o['net'] == nid[k]); ml = mstlen(nid[k])
+    if tl > 2*ml+3: notes.append(('P1', '开关节点绕远', f"{k} 是开关节点，布了 {tl:.1f} mm（焊盘间直连约 {ml:.1f} mm），回路面积大、干扰大，检查是谁挡了路"))
 for f in res['drc']: notes.append(('P0', '间距', f))
 for f in gnd_fail:
     if f not in gnd_iso: notes.append(('P2', '地孔', f"{f} 附近打不下地孔，按铺铜估算已连上主地"))

@@ -235,10 +235,12 @@ def _():
     assert bad, "挪进去 6 mm 没报"
     return f"原板通过；挪后：{bad[0]['msg'][:40]}"
 
-@case("T21 差分线成对布线：V1.1 的 USB 两根并排走（并行段 ≥ 90%、对内间距 0.146 mm），U6→U1 长度差 ≤ 0.1 mm，本地间距 0")
+@case("T21 差分线成对布线：V1.1 的 USB 两根并排走（并行段 ≥ 90%、对内间距 0.146 mm）；USB 2.0 默认不加凸起，要求 0.1 mm 时 U6→U1 长度差 ≤ 0.1 mm")
 def _():
     src = D/'xiaozhike-v1.1-副本测试-C8左移-空板.json'
-    out = run(S/'route_gen.py', src, OUT/'pair', '--tier=low', '--nets=USB_DP,USB_DN', '--passes=1')
+    out0 = run(S/'route_gen.py', src, OUT/'pair0', '--tier=low', '--nets=USB_DP,USB_DN', '--passes=1')
+    assert '加 0 个凸起' in out0, "USB 2.0 默认门槛 3 mm，不该加凸起"
+    out = run(S/'route_gen.py', src, OUT/'pair', '--tier=low', '--nets=USB_DP,USB_DN', '--passes=1', '--pair_skew=0.1')
     assert '成对' in out and '本地间距问题 0' in out, out[-300:]
     import re as _re
     m = _re.search(r'等长：加 (\d+) 个凸起，长度差 ([\d.]+) mm', out)
@@ -248,6 +250,21 @@ def _():
     p = [q for a in json.load(open(js)) for q in a['pairs'] if q['pair'] == 'USB_DP/USB_DN'][0]
     assert p['coupled'] >= 0.9 and abs(p['gap']-0.146) < 0.01, p
     return f"并行段 {p['coupled']:.0%}，对内间距 {p['gap']} mm；{m.group(0)}"
+
+@case("T22 开关节点：按连接关系认出 V1.1 的 IP_SW、TPS_L1、TPS_L2，线宽 0.8 mm、不打孔、不绕远（TPS_L1/L2 曾被当成信号线）")
+def _():
+    src = D/'xiaozhike-v1.1-副本测试-C8左移-空板.json'
+    out = run(S/'route_gen.py', src, OUT/'sw', '--tier=low', '--nets=IP_SW,TPS_L1,TPS_L2', '--passes=1')
+    assert '开关节点（按连接关系认）：IP_SW, TPS_L1, TPS_L2' in out, out[:300]
+    g = json.load(open(OUT/'sw.json'))
+    assert not [v for v in g['via_list'] if v[0] in ('IP_SW', 'TPS_L1', 'TPS_L2')], "开关节点打了孔"
+    import collections as _c
+    L = _c.defaultdict(float); W = _c.defaultdict(float)
+    for s_ in g['segments']:
+        if s_[1] in ('IP_SW', 'TPS_L1', 'TPS_L2'):
+            L[s_[1]] += ((s_[4]-s_[2])**2+(s_[5]-s_[3])**2)**.5*0.0254; W[s_[1]] = max(W[s_[1]], s_[6]*0.0254)
+    assert all(v < 10 for v in L.values()) and all(w_ >= 0.79 for w_ in W.values()), (dict(L), dict(W))
+    return '；'.join(f"{k} {L[k]:.1f} mm / {W[k]:.2f} mm 宽" for k in sorted(L))
 
 @case("T5 真实接入：经桥接从当前打开的嘉立创 EDA 工程读出 PCB（--eda）")
 def _():
