@@ -197,11 +197,12 @@ def _():
 
 @case("T18 第三批好板（已学的各类，≥ 30 块）：布局检查 0 个 P0；USB 口、侧拨开关多数伸出板外（需要自行导出数据）")
 def _():
-    fs = sorted(D.glob('第*类-*/*.json'))
+    fs = sorted(f for f in D.glob('第*类-*/*.json') if '练习板' not in f.parent.name)   # 练习板没布线，不算
     if len(fs) < 30: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
     # 好板与手册不一致记录.md #5（去耦电容远）：直插芯片一律算已知；贴片的 3 个单独列出
     KNOWN = {('uv-board', 'U2.+5V'), ('screen-lock', 'U2.3.3V'), ('tv-lite', 'U11.3.3V')}
     KNOWN |= {('lq13-guo-mcu', f'{u}.VCC') for u in ('U4', 'U5', 'U6', 'U7', 'U8', 'U10')}          # #5：贴片逻辑芯片去耦远
+    KNOWN |= {('nju-building', 'U1.VCC'), ('solder-practice', 'U4.VCC'), ('solder-practice-2', 'U4.VCC')}   # #5：第 8 类贴片低速芯片
     KNOWN |= {('lq14-mo2', 'U2.+5V'), ('lq14-mo2', 'U18.+3V3')}                                    # #6：降压芯片输入电容远；B：VS1838B 红外头被当芯片
     KNOWN |= {('chengtu-sample', w) for w in ('U1↔L3', 'U1↔L6', 'U5↔L9', 'L9.VCC3_3')}            # B：滤波电感被当成开关电源（4 层）
     def known(f, x):
