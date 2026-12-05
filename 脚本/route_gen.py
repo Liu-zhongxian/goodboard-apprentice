@@ -111,6 +111,19 @@ def width(name):
     if ncls(name) == 1: return P['big_w'] if any(k in name.upper() for k in BIGK) else P['pwr_w']
     return P['sig_w']
 
+# ---------- 差分对：两根配对，成对布线（好板分析 05：USB 2.0 两根贴着走，间距 0.152 mm，长度差 ≤ 0.1 mm） ----------
+# 中心距取 0.4 mm（= 4 格），线宽 0.254 时对内间距 0.146 mm；两根中心正好在格中心上（直走时）
+PITCH = float(opt.get('pair_pitch', 0.4)); PAIR_GAP = PITCH-P['sig_w']; S2 = PITCH/2
+def _partner(name):
+    for a_, b_ in (('D+', 'D-'), ('D-', 'D+'), ('DP', 'DM'), ('DM', 'DP'), ('DP', 'DN'), ('DN', 'DP'), ('_P', '_N'), ('_N', '_P'), ('+', '-'), ('-', '+')):
+        k = name.rfind(a_)
+        if k >= 0:
+            o_ = name[:k]+b_+name[k+len(a_):]
+            if o_ in nets and ncls(o_) == 0: return o_
+    return None
+PNAME = {n: _partner(n) for n in nets if ncls(n) == 0}
+PARTNER = {nets.index(a_): nets.index(b_) for a_, b_ in PNAME.items() if b_}
+
 # ---------- 铜对象：焊盘 / 线段 / 过孔 ----------
 objs = []   # dict(k, net(-2=无网络), lays, 几何, lock)
 HOLE_CL = float(opt.get('hole_clear', 0.32))   # 孔到线（嘉立创规则约 0.3 mm），带孔焊盘按"孔边到线 ≥ 0.3"补间距
@@ -191,7 +204,7 @@ for _, lays, g in keepouts:
     for L in lays: KEEP[L] |= m
 
 # ---------- 每个网络的障碍图 ----------
-def obstacles(n, hw, hw_neck, rip_mode):
+def obstacles(n, hw, hw_neck, rip_mode, own2=None):
     """本网的障碍图。返回 blk[L]（1=不能走）、vblk（1=不能打孔）、corr[L]（出线走廊）、pax[L]（本网焊盘长轴）、soft 标签
     三种区域：严格（全宽）、收细区（比线窄的本网焊盘 1 mm 内，按收细线宽）、出线走廊（焊盘长轴延长线 ±半格：
     对相邻焊盘放宽半格——出线后会平移到中心线；对线和孔反而多留半格——平移可能靠近它们）"""
@@ -209,8 +222,14 @@ def obstacles(n, hw, hw_neck, rip_mode):
             j0, j1, i0, i1, m = st
             for L in o['lays']: arr[L][j0:j1, i0:i1] |= m
     sig = ncls(nets[n]) == 2
+    pn = PARTNER.get(n)
     for o in objs:
         if sig and o.get('resv'): continue         # 出线预留只挡先布的电源 / 差分线
+        if own2 is not None and o['net'] in (n, own2):   # 成对布线的胖线：两根自己的焊盘也当障碍（两头短线另接），线段不挡
+            if o['k'] != 'pad': continue
+            put(strict, o, hw+CL+MG); put(corrF, o, hw+CL+MG); put(vb_l, o, RV+CL+MG)
+            if neck: put(strictN, o, hw_neck+CL+MG); put(corrN, o, hw_neck+CL+MG)
+            continue
         if o['net'] == n:
             if o['k'] != 'pad': continue
             sm = 2*min(o['hw'], o['hh']) < 2*hw-1e-6 or (2*min(o['hw'], o['hh']) <= 0.35 and hw_neck < hw-1e-9)   # 细脚：比信号线粗就收细
@@ -236,6 +255,10 @@ def obstacles(n, hw, hw_neck, rip_mode):
                 for L in o['lays']: soft[L][j0:j1, i0:i1][m] = o['net']
             continue
         ct = -tol if o['k'] == 'pad' else tol+MG
+        if pn is not None and o['net'] == pn and o['k'] == 'seg':     # 同一对的另一根线：只按对内间距挡（不加斜线余量）
+            put(strict, o, hw+PAIR_GAP-0.005); put(corrF, o, hw+PAIR_GAP-0.005)
+            if neck: put(strictN, o, hw_neck+PAIR_GAP-0.005); put(corrN, o, hw_neck+PAIR_GAP-0.005)
+            continue
         put(strict, o, hw+CL+MG); put(corrF, o, hw+CL+ct)
         if neck: put(strictN, o, hw_neck+CL+MG); put(corrN, o, hw_neck+CL+ct)
     # 出线走廊：离焊盘 ≤ 0.2 mm 的一段线会被吸到焊盘中心线上，按中心线上的点精确算间距（不再加半格余量）；
@@ -306,7 +329,7 @@ def dfac(L, d):
 
 DF = [[dfac(L, d)*G for d in range(8)] for L in (0, 1)]
 DF1 = [[(SQ2*(1+P['diag']) if d % 2 else 1.0)*G for d in range(8)] for L in (0, 1)]   # 只走一层（差分线）：不分方向
-def astar(src, dst, ob, layers, allow_via, box_):
+def astar(src, dst, ob, layers, allow_via, box_, g0=None):
     blk, vb, zone, pax, soft = ob[:5]
     bi0, bj0, bi1, bj1 = box_
     dset = set(dst)
@@ -320,7 +343,8 @@ def astar(src, dst, ob, layers, allow_via, box_):
     g = {}; prev = {}; pq = []
     for s in src:
         if s // N not in layers: continue
-        st = s*9+8; g[st] = 0.0; heapq.heappush(pq, (h(s % N), 0.0, st))
+        gs = (g0 or {}).get(s, 0.0)
+        st = s*9+8; g[st] = gs; heapq.heappush(pq, (h(s % N)+gs, gs, st))
     turn, side, vcost, rcost = P['turn'], P['pad_side'], P['via_cost'], P['rip_cost']
     DFx = DF if len(layers) > 1 else DF1
     pops = 0
@@ -461,7 +485,8 @@ def drc(new, pool):
             gb = shp(b); bx0_, by0_, bx1_, by1_ = gb.bounds
             if bx0_ > ax1+CL or bx1_ < ax0-CL or by0_ > ay1+CL or by1_ < ay0-CL: continue
             dd = ga.distance(gb)
-            if dd < CL+a.get('xc', 0)+b.get('xc', 0)-0.005: bad.append((a, b, dd))
+            cl_ = PAIR_GAP if a['net'] >= 0 and PARTNER.get(a['net']) == b['net'] and a['k'] == 'seg' and b['k'] == 'seg' else CL
+            if dd < cl_+a.get('xc', 0)+b.get('xc', 0)-0.005: bad.append((a, b, dd))
     return bad
 
 # ---------- 主循环 ----------
@@ -483,17 +508,22 @@ FIRST = set(opt['first'].split(',')) if opt.get('first') else set()      # 人�
 todo.sort(key=lambda n: (-1 if nets[n] in FIRST else ncls(nets[n]), mstlen(n)))
 REJ = []
 
-def route_net(n):
-    ps = padcells[n]; w = width(nets[n]); cls = ncls(nets[n])
+def route_net(n, anchors=None):
+    ps = list(padcells[n]); w = width(nets[n]); cls = ncls(nets[n])
+    anc = []
+    for (ax_, ay_), L_ in (anchors or []):     # 锚点：成对布线段的端点，当作已连好的"焊盘"
+        i_, j_ = int((ax_-x0)/G), int((ay_-y0)/G); c_ = L_*N+j_*NX+i_
+        anc.append(c_); ps.append((dict(ref='', num='成对段端', net=nets[n], x=ax_, y=ay_, w=1e-3, h=1e-3, lays=(L_,), anchor=(ax_, ay_)), {c_}))
     # 粗线接细脚：焊盘附近收细。收到信号线宽（不是焊盘宽）——0.5 mm 脚距相邻两根 0.3 mm 的电源线正好只剩 0.2 mm，
     # 一点余量都没有（V1.1 J10.10 / J10.11，2026-12-04）
     mp = min(min(p['w'], p['h']) for p, _ in ps)
     neck = w if w <= P['sig_w'] else P['sig_w'] if mp <= 0.35 else max(P['sig_w'], min(w, mp))
     layer_opts = [(0,), (1,), (0, 1)] if cls == 0 else [(0, 1)]   # 差分线先试只走一层，都不通再允许换层（报告里提示）
-    myp = [p for p, _ in ps]
+    myp = [p for p, _ in ps if 'anchor' not in p]
+    ai = [k for k, (p, _) in enumerate(ps) if 'anchor' in p]
     for lays in layer_opts:
         ob = obstacles(n, w/2, neck/2, False)
-        tree = set(ps[0][1]); done = {0}; new = []; nfail = []
+        tree = set().union(*[ps[k][1] for k in ai]) if ai else set(ps[0][1]); done = set(ai) if ai else {0}; new = []; nfail = []
         while len(done) < len(ps):
             best = min((k for k in range(len(ps)) if k not in done),
                        key=lambda k: min(math.dist((ps[k][0]['x'], ps[k][0]['y']), (ps[d][0]['x'], ps[d][0]['y'])) for d in done))
@@ -508,6 +538,10 @@ def route_net(n):
                 if path: break
             if path:
                 sg, vs = to_geom(path, n, w, myp)
+                for k in ai:                       # 从锚点格出发：补一小段到成对段的精确端点
+                    if path[0] in ps[k][1]:
+                        A_ = ps[k][0]['anchor']; B_ = cxy(path[0] % N)
+                        if math.dist(A_, B_) > 1e-6: sg.append(dict(k='seg', net=n, lays=(path[0]//N,), a=A_, b=B_, hw=w/2, lock=cls < 2))
                 bad = drc(sg+vs, objs)
                 if bad and '--debug' in sys.argv:
                     a_, b_, dd_ = bad[0]
@@ -526,6 +560,145 @@ def route_net(n):
         if not nfail or lays == layer_opts[-1]: return new, nfail
         for o in new: objs.remove(o)     # 差分线：顶层不通，整对换到底层再试
     return new, nfail
+
+PAIRINFO = {}   # 成对布线结果：网络 → dict(len, coupled)
+def mst_edges(n):
+    ps = [p for p, _ in padcells[n]]
+    if len(ps) < 2: return []
+    done, es = [ps[0]], []; rest = ps[1:]
+    while rest:
+        a, b = min(((a, b) for a in done for b in rest), key=lambda e: math.dist((e[0]['x'], e[0]['y']), (e[1]['x'], e[1]['y'])))
+        es.append((a, b, math.dist((a['x'], a['y']), (b['x'], b['y'])))); done.append(b); rest.remove(b)
+    return es
+def route_pair(n, m):
+    """差分对成对布线：取两根各自最长的一段（两头都挨着），当一根"胖线"（宽 = 2×线宽 + 对内间距）只走一层寻路，
+    中心线往两边各偏 PITCH/2 得到两根平行线；两头剩下的短线回到 route_net 逐根接（锚点）。失败返回 None。"""
+    eP, eN = mst_edges(n), mst_edges(m)
+    if not eP or not eN: return None
+    a, b, lp = max(eP, key=lambda e: e[2]); c, d, ln = max(eN, key=lambda e: e[2])
+    D = lambda p, q: math.dist((p['x'], p['y']), (q['x'], q['y']))
+    if D(a, c)+D(b, d) > D(a, d)+D(b, c): c, d = d, c
+    if min(lp, ln) < 5 or D(a, c) > 3 or D(b, d) > 3: return None
+    w = width(nets[n]); hwf = S2+w/2
+    mA = ((a['x']+c['x'])/2, (a['y']+c['y'])/2); mB = ((b['x']+d['x'])/2, (b['y']+d['y'])/2)
+    for L in (0, 1):
+        if L not in a['lays'] or L not in b['lays'] or L not in c['lays'] or L not in d['lays']: continue
+        ob = obstacles(n, hwf, hwf, False, own2=m)
+        def near(mid):
+            out = {}
+            i0, i1 = int((mid[0]-2.5-x0)/G), int((mid[0]+2.5-x0)/G); j0, j1 = int((mid[1]-2.5-y0)/G), int((mid[1]+2.5-y0)/G)
+            for j in range(max(0, j0), min(NY, j1+1)):
+                for i in range(max(0, i0), min(NX, i1+1)):
+                    dd = math.hypot(XS[i]-mid[0], YS[j]-mid[1])
+                    if dd <= 2.5 and not ob[0][L][j*NX+i]: out[L*N+j*NX+i] = 3.0*dd   # 离两焊盘中点越远，两头单独走的短线越长
+            return out
+        src, dst = near(mA), near(mB)
+        if '--debug' in sys.argv: print(f'  [成对] 层 {L} 起点 {len(src)} 格 终点 {len(dst)} 格')
+        if not src or not dst: continue
+        bb_ = (max(0, int((min(mA[0], mB[0])-10-x0)/G)), max(0, int((min(mA[1], mB[1])-10-y0)/G)),
+               min(NX-1, int((max(mA[0], mB[0])+10-x0)/G)), min(NY-1, int((max(mA[1], mB[1])+10-y0)/G)))
+        path = astar(src, list(dst), ob, (L,), False, bb_, g0=src)
+        if '--debug' in sys.argv: print(f'  [成对] 寻路 {"成" if path else "败"}')
+        if not path or len(path) < 3: continue
+        pts = simplify([cxy(q % N) for q in path])
+        cl = LineString(pts)
+        sides = [cl.offset_curve(S2, join_style='mitre', mitre_limit=5.0), cl.offset_curve(-S2, join_style='mitre', mitre_limit=5.0)]
+        if any(g.geom_type != 'LineString' for g in sides): continue
+        sides = [list(g.coords) if math.dist(g.coords[0], pts[0]) < math.dist(g.coords[-1], pts[0]) else list(g.coords)[::-1] for g in sides]
+        # 哪一侧是 n：起点离 n 的焊盘近的那侧
+        if math.dist(sides[0][0], (a['x'], a['y'])) > math.dist(sides[1][0], (a['x'], a['y'])): sides = sides[::-1]
+        new = []
+        for net_, line in ((n, sides[0]), (m, sides[1])):
+            for u, v in zip(line, line[1:]):
+                if math.dist(u, v) > 1e-6: new.append(dict(k='seg', net=net_, lays=(L,), a=tuple(u), b=tuple(v), hw=w/2, lock=True, pair=True))
+        bad_ = drc(new, objs)
+        if bad_ and '--debug' in sys.argv: print('  [成对] 间距不过', len(bad_), [(desc(x[1]), round(x[2], 3)) for x in bad_[:5]])
+        if bad_: continue
+        objs.extend(new)
+        PAIRINFO[n] = PAIRINFO[m] = dict(coupled=round(cl.length, 1), ends=((a, b), (c, d)))
+        return new, {n: [(tuple(sides[0][0]), L), (tuple(sides[0][-1]), L)], m: [(tuple(sides[1][0]), L), (tuple(sides[1][-1]), L)]}
+    return None
+
+def path_len(n, a, z):
+    """本网铜线上，从焊盘 a 到焊盘 z 的最短路径长度（T 形接头处把线段切开，0.02 mm 内的点合并）"""
+    S_ = [(o['a'], o['b']) for o in objs if o['net'] == n and o['k'] == 'seg']
+    if not S_: return None
+    ends = [q for sg in S_ for q in sg]; K = lambda q: (round(q[0]/0.02), round(q[1]/0.02))
+    E = collections.defaultdict(list)
+    for u, v in S_:
+        L = math.dist(u, v) or 1e-9; dx, dy = v[0]-u[0], v[1]-u[1]
+        ts = sorted({0.0, 1.0} | {((q[0]-u[0])*dx+(q[1]-u[1])*dy)/L/L for q in ends if 0 < ((q[0]-u[0])*dx+(q[1]-u[1])*dy)/L/L < 1 and abs((q[0]-u[0])*dy-(q[1]-u[1])*dx)/L < 0.02})
+        P_ = [(u[0]+dx*t, u[1]+dy*t) for t in ts]
+        for x_, y_ in zip(P_, P_[1:]): d_ = math.dist(x_, y_); E[K(x_)].append((K(y_), d_)); E[K(y_)].append((K(x_), d_))
+    for k_ in list(E):                     # 落在相邻 0.02 mm 格子里的点也算同一点（取整边界两侧）
+        if k_[0] == 'pad': continue
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                q_ = (k_[0]+di, k_[1]+dj)
+                if (di or dj) and q_ in E: E[k_].append((q_, 0.0))
+    # 焊盘也是节点：端点落在本网焊盘里的线段，经焊盘连通（按到焊盘中心的距离计长）
+    for k_, (pp, _) in enumerate(padcells[n]):
+        pk = ('pad', k_)
+        for q_ in list(E):
+            if q_[0] == 'pad': continue
+            xy = (q_[0]*0.02, q_[1]*0.02)
+            if in_pad(xy, pp, 0.03):
+                d_ = math.hypot(xy[0]-pp['x'], xy[1]-pp['y']); E[pk].append((q_, d_)); E[q_].append((pk, d_))
+    def near(p):
+        for k_, (pp, _) in enumerate(padcells[n]):
+            if pp is p: return ('pad', k_)
+        return min((t for t in E if t[0] != 'pad'), key=lambda t: math.hypot(t[0]*0.02-p['x'], t[1]*0.02-p['y']))
+    A, Z = near(a), near(z); dist = {A: 0.0}; pq = [(0.0, A)]
+    while pq:
+        d_, u = heapq.heappop(pq)
+        if u == Z: return d_
+        if d_ > dist.get(u, 1e18): continue
+        for v, w_ in E[u]:
+            if d_+w_ < dist.get(v, 1e18): dist[v] = d_+w_; heapq.heappush(pq, (d_+w_, v))
+    return None
+
+def tune_pair(n, m, ends):
+    """等长：在短的那根的成对直线段上加 45° 梯形凸起（往远离另一根的一侧），补到长度差 ≤ 0.1 mm（好板 44/49 对）。"""
+    (a, b), (c, d) = ends
+    la, lb = path_len(n, a, b), path_len(m, c, d)
+    if la is None or lb is None: return None
+    sk = abs(la-lb)
+    if sk <= 0.1: return dict(skew=round(sk, 2), bumps=0)
+    short = n if la < lb else m; other = m if short == n else n
+    need = sk
+    w = width(nets[short]); F = 0.4; GAPB = 0.4        # 凸起顶部平段、两个凸起之间的间距
+    segs_ = sorted([o for o in objs if o['net'] == short and o.get('pair')], key=lambda o: -math.dist(o['a'], o['b']))
+    partner_segs = [o for o in objs if o['net'] == other and o.get('pair')]
+    added = 0.0; nb = 0
+    for sg in segs_:
+        if need-added <= 0.05: break
+        A_, B_ = sg['a'], sg['b']; Lg = math.dist(A_, B_)
+        u = ((B_[0]-A_[0])/Lg, (B_[1]-A_[1])/Lg); nrm = (-u[1], u[0])
+        mid = ((A_[0]+B_[0])/2, (A_[1]+B_[1])/2)
+        q = min(partner_segs, key=lambda o: LineString([o['a'], o['b']]).distance(Point(mid)))
+        side = (q['a'][0]+q['b'][0])/2-mid[0], (q['a'][1]+q['b'][1])/2-mid[1]
+        if side[0]*nrm[0]+side[1]*nrm[1] > 0: nrm = (-nrm[0], -nrm[1])    # 往远离另一根的一侧凸
+        for h in (0.6, 0.45, 0.3, 0.2):
+            per = 2*h*(math.sqrt(2)-1)
+            k = min(int(math.ceil((need-added)/per)), int((Lg-1.0)//(2*h+F+GAPB)))
+            if k <= 0: continue
+            hh = min(h, (need-added)/(k*2*(math.sqrt(2)-1)))      # 最后按需要缩小高度，正好补齐
+            foot = k*(2*hh+F)+(k-1)*GAPB; t0 = (Lg-foot)/2
+            P = lambda t, z=0.0: (A_[0]+u[0]*t+nrm[0]*z, A_[1]+u[1]*t+nrm[1]*z)
+            pts = [A_]; t = t0
+            for _ in range(k):
+                pts += [P(t), P(t+hh, hh), P(t+hh+F, hh), P(t+2*hh+F)]; t += 2*hh+F+GAPB
+            pts.append(B_)
+            new = [dict(k='seg', net=short, lays=sg['lays'], a=x_, b=y_, hw=w/2, lock=True, pair=True, tune=True) for x_, y_ in zip(pts, pts[1:]) if math.dist(x_, y_) > 1e-6]
+            objs.remove(sg)
+            if drc(new, objs): objs.append(sg); continue
+            objs.extend(new); added += k*2*hh*(math.sqrt(2)-1); nb += k
+            for o in (routed.get(short) or []):
+                pass
+            routed[short] = [o for o in routed.get(short, []) if o is not sg]+new
+            break
+    la, lb = path_len(n, a, b), path_len(m, c, d)
+    return dict(skew=round(abs(la-lb), 2) if la and lb else None, bumps=nb)
 
 def desc(o):
     if o['k'] == 'pad': return f"{o['pad']['ref']}.{o['pad']['num']}"
@@ -630,6 +803,22 @@ def run_pass(order):
     objs[:] = BASE; queue = collections.deque(order); rips = collections.Counter(); fails = {}; routed = {}
     while queue:
         n = queue.popleft()
+        m = PARTNER.get(n)
+        if m is not None and m in queue and '--no_pair' not in sys.argv:
+            rp = route_pair(n, m)
+            if rp:
+                cseg, anc = rp; queue.remove(m)
+                for k_ in (n, m):
+                    nw, nf_k = route_net(k_, anc[k_])
+                    routed[k_] = [o for o in cseg if o['net'] == k_]+nw
+                    if nf_k: fails[k_] = nf_k
+                    else: fails.pop(k_, None)
+                    print(f"  {nets[k_]:<16} 差分（成对 {PAIRINFO[k_]['coupled']} mm）  {'✔' if not nf_k else '✘ ' + '; '.join(f'{a['ref']}.{a['num']}→{b['ref']}.{b['num']} {why}' for a, b, why in nf_k)}", flush=True)
+                if n not in fails and m not in fails and '--no_tune' not in sys.argv:
+                    tr = tune_pair(n, m, PAIRINFO[n]['ends'])
+                    PAIRINFO[n]['tune'] = PAIRINFO[m]['tune'] = tr
+                    print(f"  {nets[n]}/{nets[m]} 等长：加 {tr['bumps'] if tr else 0} 个凸起，长度差 {tr['skew'] if tr else '?'} mm", flush=True)
+                continue
         new, nf = route_net(n)
         routed[n] = new
         if nf and ncls(nets[n]) == 2 or nf and ncls(nets[n]) == 1:

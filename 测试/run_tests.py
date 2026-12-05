@@ -235,6 +235,20 @@ def _():
     assert bad, "挪进去 6 mm 没报"
     return f"原板通过；挪后：{bad[0]['msg'][:40]}"
 
+@case("T21 差分线成对布线：V1.1 的 USB 两根并排走（并行段 ≥ 90%、对内间距 0.146 mm），U6→U1 长度差 ≤ 0.1 mm，本地间距 0")
+def _():
+    src = D/'xiaozhike-v1.1-副本测试-C8左移-空板.json'
+    out = run(S/'route_gen.py', src, OUT/'pair', '--tier=low', '--nets=USB_DP,USB_DN', '--passes=1')
+    assert '成对' in out and '本地间距问题 0' in out, out[-300:]
+    import re as _re
+    m = _re.search(r'等长：加 (\d+) 个凸起，长度差 ([\d.]+) mm', out)
+    assert m and float(m.group(2)) <= 0.1, f"等长没做到：{m and m.group(0)}"
+    run(S/'merge_routed.py', src, OUT/'pair.json', OUT/'pair-board.json')
+    js = OUT/'pair-diff.json'; run(S/'diff_stats.py', OUT/'pair-board.json', f'--json={js}')
+    p = [q for a in json.load(open(js)) for q in a['pairs'] if q['pair'] == 'USB_DP/USB_DN'][0]
+    assert p['coupled'] >= 0.9 and abs(p['gap']-0.146) < 0.01, p
+    return f"并行段 {p['coupled']:.0%}，对内间距 {p['gap']} mm；{m.group(0)}"
+
 @case("T5 真实接入：经桥接从当前打开的嘉立创 EDA 工程读出 PCB（--eda）")
 def _():
     if '--eda' not in sys.argv: raise SkipTest("加 --eda 运行；需要嘉立创 EDA 专业版 + easyeda-api 桥接（端口 49620）")
