@@ -102,7 +102,7 @@ nets = sorted({p['net'] for p in pads if p['net']})
 nid = {n: i for i, n in enumerate(nets)}
 def ncls(name):
     u = name.upper()
-    if re.search(r'(^|_)D[+-]$|_D[PN]$|^D[PN]$|USB_?D[PN+-]', u): return 0
+    if re.search(r'(^|_)D[+-](_|$)|(^|_)D[PMN]\d*$|_D[PMN]$|SS[TR]X\d*[+-]$|^UD\d+_[PN]$|USB\w*[PN][+-]?$|USB\w*[+-]$', u): return 0
     if any(k in u for k in PWRK) or any(k in u for k in BIGK): return 1
     return 2
 WOVR = json.load(open(opt['widths'])) if opt.get('widths') else {}

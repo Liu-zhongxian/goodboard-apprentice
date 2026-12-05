@@ -204,9 +204,21 @@ def _():
     js = OUT/'ls.json'; run(S/'layout_stats.py', *fs, f'--json={js}')
     e = [x for a in json.load(open(js)) for x in a['edge']]
     usb = [x for x in e if x['kind'] == 'USB']; sw = [x for x in e if x['kind'] == '侧拨开关']
-    pu = sum(x['prot'] > 0 for x in usb); ps = sum(x['prot'] > 0 for x in sw)
+    pu = sum(x['prot'] > 0 or x['dist'] <= 0.5 for x in usb); ps = sum(x['prot'] > 0 for x in sw)   # USB：伸出或齐平（USB3 集线器齐平 0.04 mm）
     assert pu >= 0.8*len(usb) and ps >= 0.5*len(sw), f"USB 伸出 {pu}/{len(usb)}，侧拨开关伸出 {ps}/{len(sw)}"
-    return f"{len(fs)} 块好板 0 个 P0；USB 伸出 {pu}/{len(usb)}，侧拨开关伸出 {ps}/{len(sw)}"
+    return f"{len(fs)} 块好板 0 个 P0；USB 伸出或齐平 {pu}/{len(usb)}（立式口不算），侧拨开关伸出 {ps}/{len(sw)}"
+
+@case("T19 差分线统计：USB 集线器类 2 层好板自动配对（含 PA11/PA12、USB_D+_PA12 写法），绝大多数对不换层、长度差 ≤ 0.1 mm（需要自行导出数据）")
+def _():
+    fs = sorted((D/'第3类-USB').glob('*.json'))
+    if len(fs) < 6: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
+    js = OUT/'diff.json'; run(S/'diff_stats.py', *[f for f in fs if f.stem != 'kvm'], f'--json={js}')
+    P = [(a['board'], p) for a in json.load(open(js)) for p in a['pairs']]
+    names = {p['pair'] for _, p in P}
+    assert 'PA12/PA11' in names and 'USB_D+_PA12/USB_D-_PA11' in names and 'DP1/DM1' in names, f"配对漏了：{sorted(names)[:10]}"
+    v0 = sum(p['vias'] == 0 for _, p in P); sk = sum(p['skew'] <= 0.1 for _, p in P)
+    assert v0 >= 0.9*len(P) and sk >= 0.8*len(P), f"不换层 {v0}/{len(P)}，长度差 ≤0.1 {sk}/{len(P)}"
+    return f"{len(P)} 对：不换层 {v0}，长度差 ≤ 0.1 mm {sk}"
 
 @case("T5 真实接入：经桥接从当前打开的嘉立创 EDA 工程读出 PCB（--eda）")
 def _():

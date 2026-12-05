@@ -213,7 +213,7 @@ for it in range(ITERS):
 import re
 def ncls(n):
     u = nets[n].upper()
-    if re.search(r'(^|_)D[+-]$|_D[PN]$|^D[PN]$', u): return 0
+    if re.search(r'(^|_)D[+-](_|$)|(^|_)D[PMN]\d*$|_D[PMN]$|SS[TR]X\d*[+-]$|^UD\d+_[PN]$|USB\w*[PN][+-]?$|USB\w*[+-]$', u): return 0
     if any(k in u for k in PWRK): return 1
     return 2
 if '--seq' in sys.argv:

@@ -47,6 +47,13 @@ def gap(a, b):  # 两个焊盘矩形边到边距离
     return math.hypot(dx, dy)
 iscap = lambda ref: ref.startswith('C') and len(pads[ref]) == 2
 findings = []
+DIFF_RE = r'(^|_)D[+-](_|$)|(^|_)D[PMN]\d*$|_D[PMN]$|SS[TR]X\d*[+-]$|^UD\d+_[PN]$|USB\w*[PN][+-]?$|USB\w*[+-]$'
+def pairkey(n):   # 差分对两根线映射到同一个键：末尾 +/-、_P/_N 且板上有对应的另一根；或 USB 类命名
+    for x, y in (('+', '-'), ('-', '+'), ('_P', '_N'), ('_N', '_P')):
+        if n.endswith(x) and n[:-len(x)] + y in netp: return n[:-len(x)] + '±'
+    u = n.upper()
+    if not re.search(DIFF_RE, u): return n
+    return re.sub(r'D[+-](?=_|$)|D[PMN](?=\d*$)', 'D', u)
 def report(rule, level, where, msg, val=None):
     findings.append(dict(rule=rule, level=level, where=where, msg=msg, val=val))
 
@@ -164,18 +171,22 @@ for ref in sorted(pads):
             ends[1 if q[axis] > ps[-1][axis] else -1].append((p, q))
         for d, prs in ends.items():
             prs = {p['net']: (p, q) for p, q in prs}.values()   # 同一网络只算一根
-            prs = list(prs)
+            # 一对差分线并排走，算一根（第三批 USB 类：KVM 的 OUT_D2+×OUT_D2-、USB3 集线器被误报）
+            grp = collections.defaultdict(list)
+            for p, q in prs: grp[pairkey(p['net'])].append((p, q))
+            prs = list(grp.values())
             if len(prs) < 3: continue
-            s_ = [d*p[axis] for p, _ in prs]                  # 越大越靠近来线一端
-            t_ = [sgn*(q[other] - edge) for _, q in prs]      # 对端偏离排的距离，越大越"外"
+            s_ = [sum(d*p[axis] for p, _ in g)/len(g) for g in prs]                # 越大越靠近来线一端
+            t_ = [sum(sgn*(q[other] - edge) for _, q in g)/len(g) for g in prs]    # 对端偏离排的距离，越大越"外"
+            prs = [g[0] for g in prs]
             inv = [(prs[i][0]['net'], prs[j][0]['net']) for i, j in itertools.combinations(range(len(prs)), 2) if (s_[i]-s_[j])*(t_[i]-t_[j]) > 0 and abs(t_[i]-t_[j]) > 0.3]
             n = len(prs)*(len(prs)-1)/2; ratio = len(inv)/n
-            lvl = 'P1' if ratio > TH['order_ratio'] else 'OK'
+            lvl = ('P1' if len(r['layers']) < 4 else 'INFO') if ratio > TH['order_ratio'] else 'OK'   # 4 层板交叉靠换层化解，只提示（KVM）
             where = f"{ref} 的 {'横' if axis == 'x' else '竖'}排 {ps[0]['num']}–{ps[-1]['num']}（从{'+' if d > 0 else '-'}{axis}端进）"
             report('R1-5', lvl, where, f"侧向进来 {len(prs)} 根（{', '.join(p['net'] for p, _ in prs)}），去最远焊盘的应在最外侧；顺序颠倒 {len(inv)}/{int(n)} = {ratio:.0%}" + (f"，如 {inv[0][0]}×{inv[0][1]}" if inv else ''), round(ratio, 2))
 
 # ---------------- R1-6 去耦电容就近（开关电源芯片已在 R1-7 查过） ----------------
-isdiff = lambda n: bool(re.search(r'(^|_)D[+-]$|_D[PN]$|^D[PN]$', n.upper()))
+isdiff = lambda n: bool(re.search(r'(^|_)D[+-](_|$)|(^|_)D[PMN]\d*$|_D[PMN]$|SS[TR]X\d*[+-]$|^UD\d+_[PN]$|USB\w*[PN][+-]?$|USB\w*[+-]$', n.upper()))
 isesd = lambda ref: len(pads[ref]) <= 6 and sum(isdiff(p['net']) for p in pads[ref]) >= 2   # USBLC6 这类防静电阵列，VBUS 脚只是参考
 isconn = lambda ref: bool(re.search(r'HDR|HEADER|FPC|CONN|USB|TYPE-C|座|排针|PH2|XH', comp[ref]['fp'].upper()))   # 位号是 U 的连接器
 # 位号是 U 但不是裸芯片：插接的开发板/模块（自带去耦）、屏、开关按键（第三批好板：照相机 DIP-40 开发板、OV2640 模块、音箱 SS12 开关被误报）

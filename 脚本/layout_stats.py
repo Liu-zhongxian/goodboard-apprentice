@@ -48,6 +48,7 @@ def outline_of(r):
 # 器件分类（按封装名和位号，先匹配先得）
 KIND = [
     ('安装孔', r'^(SCREW|MH|MOUNT|HOLE)|^M[23](\.5)?$|螺丝|MOUNT|HOLE'),
+    ('立式USB', r'USB.*(AF180|立式|VERT)'),   # 开口朝上的立式口，不靠板边（拓展坞 KH-AF180）
     ('USB', r'USB|TYPE-?C'),
     ('侧拨开关', r'拨动开关|SK-?\d|SS-?12|SS12|TSX|SW-SMD_SK|MSK|SW-TH_SW-18010|SW-TH_3P|侧'),
     ('电池座', r'^BT\d|BAT-|14500|18650|电池'),
