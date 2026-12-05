@@ -15,6 +15,7 @@ P = {  # 档位参数（初值，待考试标定）
     'high': dict(grid=0.30, clear=0.10, via_cost=1.0, bot_cost=1.0),
     'low':  dict(grid=0.50, clear=0.25, via_cost=1.0, bot_cost=1.0),   # 2026-12-04 用 4 块低密度好板标定：底层占比 粗布 41–58% ≈ 实物 33–60%（原值 3/3 只估出 1%）
 }[TIER]
+P['via_cost'] = float(opt.get('via_cost', P['via_cost']))
 G = float(opt.get('grid', P['grid'])); ITERS = int(opt.get('iters', 8))
 SKIP = set(opt.get('skip', 'GND,AGND,GND1,GND2,GND3').split(','))
 r = json.load(open(argv[0]))['result']; OUT = argv[1]
@@ -51,6 +52,12 @@ if not polys:   # 没铺铜的板（第三批紫外线检测板）：用板框�
         if p[0] != 11: continue
         pts = [(x*M, y*M) for x, y in seg_poly(p[2]['polygon'] if isinstance(p[2], dict) else p[2])]
         if len(pts) >= 3 and SPoly(pts).buffer(0).area > 1: polys.append(SPoly(pts).buffer(0))
+if not polys:   # 板框由几段圆弧拼成、拼不成闭合图形（嘉立创小熊）：用布局统计里的板框拼法（拼不上退回凸包）
+    import pathlib
+    _ns = {'__file__': str(pathlib.Path(__file__).with_name('layout_stats.py'))}
+    exec(open(_ns['__file__']).read().split("# 器件分类")[0].replace("argv = [", "_argv = [").replace("opt = dict(", "_opt = dict("), _ns)
+    _ol = _ns['outline_of'](r)
+    if _ol is not None: polys.append(_ol.buffer(0))
 area = unary_union(polys).buffer(-0.2)
 x0, y0, x1, y1 = area.bounds
 NX, NY = int((x1-x0)/G)+1, int((y1-y0)/G)+1; N = NX*NY
@@ -223,12 +230,14 @@ def ncls(n):
     return 2
 if '--seq' in sys.argv:
     pw = float(opt.get('pwr_w', 0.8 if TIER == 'low' else 0.4))
+    # 过孔代价按 2 mm 线长算：2 层板上人宁可多绕一点也不打孔（2026-12-06 在 113 块好板上标定，见 布线规则框架 R1-4）
+    P['via_cost'] = float(opt.get('via_cost', 2.0))
     rad = max(0, round((pw/2) / G))
     order = sorted(bynet, key=lambda n: (ncls(n), sum(math.hypot(a['x']-b['x'], a['y']-b['y']) for a in bynet[n] for b in bynet[n][:1])))
     occ = [0]*(2*N); hist = [0.0]*(2*N); res = {}
-    for n in order:
-        res[n] = route_net(n, 0.0)
-        r_ = rad if ncls(n) == 1 else 0
+    LOCK = {}
+    def lock(n):   # 布好的线锁定：按线宽占格，过孔两层都占
+        r_ = rad if ncls(n) == 1 else 0; got = []
         for _, _, path in res[n][0]:
             for s in path:
                 L, c = divmod(s, N); i, j = c % NX, c // NX
@@ -236,12 +245,30 @@ if '--seq' in sys.argv:
                     for dj in range(-r_, r_+1):
                         if 0 <= i+di < NX and 0 <= j+dj < NY:
                             cc = (j+dj)*NX + i+di
-                            if owner[L][cc] == -1: owner[L][cc] = n if (di, dj) == (0, 0) else -3 - n
-            for u, w in zip(path, path[1:]):      # 过孔两层都占
+                            if owner[L][cc] == -1: owner[L][cc] = n if (di, dj) == (0, 0) else -3 - n; got.append((L, cc))
+            for u, w in zip(path, path[1:]):
                 if u // N != w // N:
                     c = u % N
                     for L in (0, 1):
-                        if owner[L][c] == -1: owner[L][c] = n
+                        if owner[L][c] == -1: owner[L][c] = n; got.append((L, c))
+        LOCK[n] = got
+    # 差分、电源先按顺序布、按线宽锁定（人也是先布它们）；信号线之间再"协商"（PathFinder）：
+    # 抢同一格的几根轮流让路，像人布线时互相挪一挪；不再是先到先得——先到先得会把后布的逼得到处打孔（好板上 26/113 块误报）
+    sig = [n for n in order if ncls(n) == 2]
+    for n in order:
+        if ncls(n) != 2: res[n] = route_net(n, 0.0); lock(n)
+    pres = 0.5; NEG = int(opt.get('neg', 8))
+    for it in range(NEG):
+        occ = [0]*(2*N)
+        for n in sig:
+            res[n] = route_net(n, pres)
+            for _, _, path in res[n][0]:
+                for s in set(path): occ[s] += 1
+        over = [s for s in range(2*N) if occ[s] > 1]
+        if not over: break
+        for s in over: hist[s] += 0.3*(occ[s]-1)
+        pres *= 1.8
+    print(f"信号线协商 {it+1} 轮，剩拥堵格 {len(over)}")
     print(f"按顺序布完（电源线宽按 {pw} mm 占格），用时 {time.time()-t0:.0f}s")
 
 # ---------- 指标 ----------
@@ -284,9 +311,10 @@ byref = collections.defaultdict(list)
 for d in out['detour']:
     for rf in (d[4].split('.')[0], d[5].split('.')[0]): byref[rf].append(d)
 out['enclosed'] = sorted([rf for rf, ds in byref.items() if rf and sum(1 for d in ds if d[0] > 2.5 and d[1] > 5) >= max(1, len(ds)/2)])
-# 低密度档：一根连接要打 ≥ 4 个孔（≥ 2 段底层跳线）才出得去，就算被圈住
+# 低密度档：一个信号网合计要打 ≥ 5 个孔才连得上，就算被圈住（2026-12-06 标定：差分/电源先布锁定、信号线协商、过孔代价 2 mm；
+# 实物信号网最多 ≤ 3 孔的 93 块 2 层好板里只 3 块估到 ≥ 5，原先先到先得要 14 块；V1.1 定稿、初版的 I2C 仍报）
 # 好板实测（2026-12-04，6 块 2 层板）：信号网络每网过孔最多 4–5 个；电源网络为过电流常打 10–19 个，属正常
-VMAX = int(opt.get('vmax', 6 if TIER == 'low' else 99))   # 高密度档本来就靠打孔走线，不报
+VMAX = int(opt.get('vmax', 5 if TIER == 'low' else 99))   # 高密度档本来就靠打孔走线，不报
 pernet = collections.defaultdict(lambda: [0, []])
 for v, net, a, b, ln in out.get('conn_vias', []):
     if any(k in net.upper() for k in PWRK) or 'GND' in net.upper(): continue

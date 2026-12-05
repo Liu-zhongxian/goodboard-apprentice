@@ -102,7 +102,7 @@ def _():
     assert not bad, f"误报 {bad}"
     return "两块好板 0 条误报"
 
-@case("T10 R1-4 被圈住：按顺序粗布，V1.1 定稿报出 I2C 要多次打孔（第 26 步），初版更多")
+@case("T10 R1-4 被圈住：粗布（差分/电源先布锁定、信号线协商），V1.1 定稿报出 I2C 要多次打孔（第 26 步），初版更多")
 def _():
     if not V11I.exists(): raise SkipTest("先跑 T6 生成初版布局")
     run(S/'coarse_route.py', V11, OUT/'seqf', '--tier=low', '--seq', '--iters=1')
@@ -111,7 +111,7 @@ def _():
     hf, hi = f['via_heavy'], i['via_heavy']
     assert any(c[1].startswith('I2C_') for c in hf), f"定稿没报 I2C：{hf}"
     assert len(hi) >= 2*len(hf) and i['vias'] > f['vias'], f"初版 {len(hi)} 根 / {i['vias']} 孔，定稿 {len(hf)} 根 / {f['vias']} 孔"
-    return f"定稿：{len(hf)} 根要打 ≥4 孔（{'; '.join(f'{c[1]} {c[0]} 孔' for c in hf)}），共 {f['vias']} 孔；初版：{len(hi)} 根，共 {i['vias']} 孔"
+    return f"定稿：{len(hf)} 根要打 ≥5 孔（{'; '.join(f'{c[1]} {c[0]} 孔' for c in hf)}），共 {f['vias']} 孔；初版：{len(hi)} 根，共 {i['vias']} 孔"
 
 @case("T11 R1-6 去耦就近：V1.1 初版报出电容偏远，定稿通过")
 def _():
@@ -279,6 +279,32 @@ def _():
     r = d['result']
     assert all(k in r for k in ('pads', 'lines', 'vias', 'comps', 'pours')), "导出数据缺字段"
     return f"工程 {d.get('windowId', '')[:8]}… 读取成功：焊盘 {len(r['pads'])}、线 {len(r['lines'])}、器件 {len(r['comps'])}"
+
+@case("T23 R1-4 好板误报：原先先到先得粗布误报的 21 块 2 层好板，实物信号网都 ≤ 3 孔的，改成信号线协商后 ≤ 3 块还报（需要自行导出数据）")
+def _():
+    names = ['1b/bk7258-net', '1/camera', '3/dikuoxing-daplink', '1b/esp32-min', '1/espressif-ball-lamp-2', '1/espressif-ball-lamp', '4/gd-scope',
+             '4/hk32f103-core', '1b/keypad', '5/line-car', '5/logic-gates', '7/lq13-guo-mcu', '7/lq14-guo', '7/lq15-guo', '7/lq15-sheng1', '5/multimeter',
+             '8/nju-building', '1b/screen-lock', '6/th-meter', '8/fpc-butterfly', '6/seg-clock']
+    fs = []
+    for k in names:
+        c, n = k.split('/'); g = list(D.glob(f"第{c[0]}类-*{'-1b' if c == '1b' else ''}/{n}.json"))
+        g = [f for f in g if (c == '1b') == f.parent.name.endswith('-1b')]
+        if g: fs.append(g[0])
+    if len(fs) < 15: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
+    from concurrent.futures import ThreadPoolExecutor
+    def one(f):
+        run(S/'coarse_route.py', f, OUT/f'r14-{f.stem}', '--tier=low', '--seq', '--iters=1')
+        o = json.load(open(OUT/f'r14-{f.stem}.json')); r = json.load(open(f))['result']
+        rv = {}
+        for v in r['vias']: rv[v[0]] = rv.get(v[0], 0) + 1
+        pw = re.compile(r'GND|3V3|VDD|VBAT|5V|VBUS|VCC|VIN|VOUT|VSYS|BAT|3\.3V|1V8|1\.8V|12V')
+        rmax = max([v for n, v in rv.items() if n and not pw.search(n.upper())] or [0])   # 实物信号网最多几孔：> 3 的板本身就密，报了不算误报
+        return f.stem, rmax, [(c[1], c[0], rv.get(c[1], 0)) for c in o['via_heavy']]
+    with ThreadPoolExecutor(8) as ex: got = list(ex.map(one, fs))
+    fp = [(b, h) for b, rmax, hs in got for h in hs if rmax <= 3]
+    fpb = sorted({b for b, _ in fp})
+    assert len(fpb) <= 3, f"实物 ≤ 3 孔却报的：{fp}"
+    return f"{len(fs)} 块里实物 ≤ 3 孔却报的 {len(fpb)} 块：" + '；'.join(f"{b} {h[0]} 估 {h[1]} / 实 {h[2]}" for b, h in fp)
 
 for n, s, m in results: print(f"[{s}] {n}\n       {m}")
 print(f"\n通过 {sum(s == 'PASS' for _, s, _ in results)}，失败 {sum(s == 'FAIL' for _, s, _ in results)}，跳过 {sum(s == 'SKIP' for _, s, _ in results)}")
