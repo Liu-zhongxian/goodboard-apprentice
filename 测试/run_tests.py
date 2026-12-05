@@ -199,7 +199,7 @@ def _():
 def _():
     fs = sorted(D.glob('第*类-*/*.json'))
     if len(fs) < 30: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
-    KNOWN = {('stm32-scale', 'U3.VCC')}   # 已记入 好板与手册不一致记录.md（#5：DIP-40 去耦电容远）
+    KNOWN = {('stm32-scale', 'U3.VCC'), ('ne555-wave', 'U2.VCC'), ('uv-board', 'U2.+5V'), ('screen-lock', 'U2.3.3V'), ('tv-lite', 'U11.3.3V')}   # 已记入 好板与手册不一致记录.md #5：去耦电容远
     p0 = [(f.stem, x['where']) for f in fs for x in checks(f) if x['level'] == 'P0']
     assert set(p0) <= KNOWN, f"好板被判 P0：{sorted(set(p0) - KNOWN)}"
     js = OUT/'ls.json'; run(S/'layout_stats.py', *fs, f'--json={js}')

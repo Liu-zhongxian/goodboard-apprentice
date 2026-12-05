@@ -46,6 +46,11 @@ for p in r['pours']:
     if len(pts) >= 3:
         pg = SPoly(pts).buffer(0)
         if pg.area > 1: polys.append(pg)
+if not polys:   # 没铺铜的板（第三批紫外线检测板）：用板框当可布区域
+    for p in r['polys']:
+        if p[0] != 11: continue
+        pts = [(x*M, y*M) for x, y in seg_poly(p[2]['polygon'] if isinstance(p[2], dict) else p[2])]
+        if len(pts) >= 3 and SPoly(pts).buffer(0).area > 1: polys.append(SPoly(pts).buffer(0))
 area = unary_union(polys).buffer(-0.2)
 x0, y0, x1, y1 = area.bounds
 NX, NY = int((x1-x0)/G)+1, int((y1-y0)/G)+1; N = NX*NY

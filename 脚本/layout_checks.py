@@ -23,7 +23,9 @@ TH.update(TIER_TH.get(TIER, TIER_TH['high']))
 r = json.load(open(argv[0]))['result']
 remap = json.load(open(opt['remap'])) if 'remap' in opt else {}
 PWR = ('GND', '3V3', 'VDD', 'VBAT', '5V', 'VBUS', '2V8', '1V5', '1V2', 'VCC', 'VIN', 'VOUT', 'VSYS', 'AVDD', 'DVDD')
-ispwr = lambda n: any(k in n.upper() for k in PWR)
+# 数字电压前面不能紧挨数字或小数点：1.25V 不是 5V（第三批铂电阻板 +1.25V 基准被当成电源）；补上 3.3V、1.8V 写法（+3.3V 原来没被当成电源）
+PWR_RE = re.compile(r'(?<![0-9.])(3V3|3\.3V|5V|2V8|2\.8V|1V5|1V2|1V8|1\.8V|12V|9V)|GND|VDD|VBAT|VBUS|VCC|VIN|VOUT|VSYS|AVDD|DVDD')
+ispwr = lambda n: bool(PWR_RE.search(n.upper()))
 isgnd = lambda n: 'GND' in n.upper()
 
 cid = {c['id']: c for c in r['comps']}
