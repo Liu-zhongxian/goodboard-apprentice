@@ -48,7 +48,7 @@ def seg_poly(pg):
             if t == 'CIRCLE':
                 cx, cy, rr = [v*M for v in pg[i+1:i+4]]; pts += [(cx+rr*math.cos(a/32*math.pi), cy+rr*math.sin(a/32*math.pi)) for a in range(64)]; i += 4; continue
             if t == 'R':
-                x, y, w, h = [v*M for v in pg[i+1:i+5]]; pts += [(x, y), (x+w, y), (x+w, y-h), (x, y-h)]; i += 7; continue
+                x, y, w, h = [v*M for v in pg[i+1:i+5]]; a_ = math.radians(pg[i+5] if len(pg) > i+5 and isinstance(pg[i+5], (int, float)) else 0); pts += [(x+u*math.cos(a_)-v*math.sin(a_), y+u*math.sin(a_)+v*math.cos(a_)) for u, v in ((0, 0), (w, 0), (w, -h), (0, -h))]; i += 7; continue   # 绕左上角旋转（逆时针为正）
             i += 1; continue
         if i+1 < len(pg): pts.append((pg[i]*M, pg[i+1]*M))
         i += 2

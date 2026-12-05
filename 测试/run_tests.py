@@ -195,6 +195,19 @@ def _():
     assert 'getCurrentDocumentInfo' in js and '和导出时不一致' in js, "写入脚本缺少文档和对象数核对"
     return "拒绝写入；写入脚本会先核对当前文档和线/孔数量"
 
+@case("T18 第三批好板（第 1a 组无线整机）：布局检查 0 个 P0；USB 口、侧拨开关多数伸出板外（需要自行导出数据）")
+def _():
+    fs = sorted((D/'第1类-无线整机').glob('*.json'))
+    if len(fs) < 10: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
+    p0 = [(f.stem, x['where']) for f in fs for x in checks(f) if x['level'] == 'P0']
+    assert not p0, f"好板被判 P0：{p0}"
+    js = OUT/'ls.json'; run(S/'layout_stats.py', *fs, f'--json={js}')
+    e = [x for a in json.load(open(js)) for x in a['edge']]
+    usb = [x for x in e if x['kind'] == 'USB']; sw = [x for x in e if x['kind'] == '侧拨开关']
+    pu = sum(x['prot'] > 0 for x in usb); ps = sum(x['prot'] > 0 for x in sw)
+    assert pu >= 0.8*len(usb) and ps >= 0.5*len(sw), f"USB 伸出 {pu}/{len(usb)}，侧拨开关伸出 {ps}/{len(sw)}"
+    return f"{len(fs)} 块好板 0 个 P0；USB 伸出 {pu}/{len(usb)}，侧拨开关伸出 {ps}/{len(sw)}"
+
 @case("T5 真实接入：经桥接从当前打开的嘉立创 EDA 工程读出 PCB（--eda）")
 def _():
     if '--eda' not in sys.argv: raise SkipTest("加 --eda 运行；需要嘉立创 EDA 专业版 + easyeda-api 桥接（端口 49620）")

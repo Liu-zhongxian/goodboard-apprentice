@@ -27,7 +27,7 @@ def seg_poly(pg):
             if t in ('ARC', 'CARC'):
                 ex, ey = pg[i+2], pg[i+3]; pts.append((ex, ey)); i += 4; continue
             if t == 'R':   # 矩形：左上 x y 宽 高
-                x, y, w, h = pg[i+1:i+5]; pts += [(x, y), (x+w, y), (x+w, y-h), (x, y-h), (x, y)]; i += 7; continue
+                x, y, w, h = pg[i+1:i+5]; a_ = math.radians(pg[i+5] if len(pg) > i+5 and isinstance(pg[i+5], (int, float)) else 0); pts += [(x+u*math.cos(a_)-v*math.sin(a_), y+u*math.sin(a_)+v*math.cos(a_)) for u, v in ((0, 0), (w, 0), (w, -h), (0, -h), (0, 0))]; i += 7; continue   # 绕左上角旋转（逆时针为正）
             if t == 'CIRCLE':
                 cx, cy, rr = pg[i+1:i+4]; pts += [(cx+rr*math.cos(a/32*math.pi), cy+rr*math.sin(a/32*math.pi)) for a in range(65)]; i += 4; continue
             i += 1; continue

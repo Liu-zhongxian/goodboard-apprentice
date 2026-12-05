@@ -33,7 +33,7 @@ def seg_poly(pg):
             if t == 'CIRCLE':   # 圆：CIRCLE 圆心x 圆心y 半径
                 cx, cy, rr = pg[i+1:i+4]; pts += [(cx+rr*math.cos(a/32*math.pi), cy+rr*math.sin(a/32*math.pi)) for a in range(64)]; i += 4; continue
             if t == 'R':   # 矩形：R 左上x 左上y 宽 高 旋转 圆角
-                x, y, w, h = pg[i+1:i+5]; pts += [(x, y), (x+w, y), (x+w, y-h), (x, y-h)]; i += 7; continue
+                x, y, w, h = pg[i+1:i+5]; a_ = math.radians(pg[i+5] if len(pg) > i+5 and isinstance(pg[i+5], (int, float)) else 0); pts += [(x+u*math.cos(a_)-v*math.sin(a_), y+u*math.sin(a_)+v*math.cos(a_)) for u, v in ((0, 0), (w, 0), (w, -h), (0, -h))]; i += 7; continue   # 绕左上角旋转（逆时针为正）
             i += 1; continue
         if i+1 < len(pg): pts.append((pg[i], pg[i+1]))
         i += 2
@@ -71,6 +71,7 @@ for p in sorted(r['pads'], key=lambda p: p[0] not in cid):
     if round(p[6] or 0) % 180 == 90: w, h = h, w
     lays = (0, 1) if p[3] == 12 else ((0,) if p[3] == 1 else (1,))
     pads.append(dict(ref=ref, num=p[1], net=net, x=p[4]*M, y=p[5]*M, w=w, h=h, lays=lays))
+if 'skip' not in opt: SKIP |= {p['net'] for p in pads if p['net'] and 'GND' in p['net'].upper()}   # 1SYS_GND 这类带前缀的地也走铺铜（照相机板）
 nets = sorted({p['net'] for p in pads if p['net'] and p['net'] not in SKIP})
 nid = {n: i for i, n in enumerate(nets)}
 # owner[layer][cell]: -1 空，-2 禁止（无网络焊盘、跳过的网络焊盘），>=0 该网络的焊盘
