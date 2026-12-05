@@ -199,9 +199,16 @@ def _():
 def _():
     fs = sorted(D.glob('第*类-*/*.json'))
     if len(fs) < 30: raise SkipTest("第三方板子数据不随仓库发布，导出方法见 好板分析-03")
-    KNOWN = {('stm32-scale', 'U3.VCC'), ('ne555-wave', 'U2.VCC'), ('uv-board', 'U2.+5V'), ('screen-lock', 'U2.3.3V'), ('tv-lite', 'U11.3.3V')}   # 已记入 好板与手册不一致记录.md #5：去耦电容远
-    p0 = [(f.stem, x['where']) for f in fs for x in checks(f) if x['level'] == 'P0']
-    assert set(p0) <= KNOWN, f"好板被判 P0：{sorted(set(p0) - KNOWN)}"
+    # 好板与手册不一致记录.md #5（去耦电容远）：直插芯片一律算已知；贴片的 3 个单独列出
+    KNOWN = {('uv-board', 'U2.+5V'), ('screen-lock', 'U2.3.3V'), ('tv-lite', 'U11.3.3V')}
+    def known(f, x):
+        if (f.stem, x['where']) in KNOWN: return True
+        fp = {c['ref']: c.get('fp') or '' for c in json.load(open(f))['result']['comps']}.get(x['where'].split('.')[0], '')
+        return x['rule'] == 'R1-6' and bool(re.match(r'P?DIP|TO-92', fp))
+    allp0 = [(f, x) for f in fs for x in checks(f) if x['level'] == 'P0']
+    p0 = [(f.stem, x['where']) for f, x in allp0 if known(f, x)]
+    bad = [(f.stem, x['where']) for f, x in allp0 if not known(f, x)]
+    assert not bad, f"好板被判 P0：{bad}"
     js = OUT/'ls.json'; run(S/'layout_stats.py', *fs, f'--json={js}')
     e = [x for a in json.load(open(js)) for x in a['edge']]
     usb = [x for x in e if x['kind'] == 'USB']; sw = [x for x in e if x['kind'] == '侧拨开关']
